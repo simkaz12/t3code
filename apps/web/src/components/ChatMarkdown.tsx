@@ -961,7 +961,7 @@ function useChatMarkdownState(
       projects.find(
         (project) => project.environmentId === environmentId && project.id === shell?.projectId,
       )?.workspaceRoot;
-    const openAt = (path: string) =>
+    const openAt = (path: string) => {
       const workspacePath =
         cwd && panelRoot !== undefined && cwd !== panelRoot
           ? resolveWorkspaceFilePath(path, cwd)
@@ -971,6 +971,7 @@ function useChatMarkdownState(
       } else {
         useRightPanelStore.getState().openFile(threadRef, workspacePath, fileLinkMeta.line);
       }
+    };
     if (
       fileLinkMeta.workspaceLookupPath === null ||
       !cwd ||

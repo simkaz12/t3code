@@ -3793,6 +3793,7 @@ export default function ChatView(props: ChatViewProps) {
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runInQuickTerminalStable }
+                    : {})}
                   {...(canOperateTerminal && activeProject && !embedded && !runsOutsideHostCheckout
                     ? { onRunAssistantSelection: runInQuickTerminalStable }
                     : {})}

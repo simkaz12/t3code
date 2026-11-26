@@ -64,7 +64,7 @@ function ArtifactWorkspaceFileView(props: {
   const isImage = isWorkspaceImagePreviewPath(relativePath);
   const fileAccess = useFilesystemReadAccess(environmentId);
   const file = useProjectFileQuery(environmentId, cwd, relativePath, !isImage);
-  const onFilePostRender = useFileLineReveal(relativePath, props.line ?? null, 1);
+  const onFilePostRender = useFileLineReveal(relativePath, props.line ?? null, 1)("codeView");
   useWorkspaceMutationRefresh({
     enabled: !isImage,
     mutationId: props.workspaceMutationId,
