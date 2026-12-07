@@ -25,8 +25,7 @@ export function ComposerEditor({
 }: ComposerEditorProps) {
   const inputRef = useRef<TextInputInstance>(null);
   const bodyText = useScaledTextRole("body");
-  const { fontFamilies } = useAppearancePreferences();
-  const fontFamily = fontFamilies.regular;
+  const fontFamily = useAppearancePreferences().fontFamilies.regular;
   const handlePaste = useNativePaste((uris) => onPasteImages?.(uris));
 
   useImperativeHandle(

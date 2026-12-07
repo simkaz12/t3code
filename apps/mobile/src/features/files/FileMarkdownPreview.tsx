@@ -40,7 +40,7 @@ interface MarkdownPreviewStyles {
 }
 
 export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
-  const { appearance, fontFamilies } = useAppearancePreferences();
+  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
   const body = theme["--color-md-body"];
@@ -72,6 +72,7 @@ export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
       fontFamily: regularFontFamily,
       headingFontFamily: boldFontFamily,
       boldFontFamily,
+      monoFontFamily,
     },
   };
 }

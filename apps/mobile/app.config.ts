@@ -136,6 +136,11 @@ const jetBrainsMonoFonts = {
   bold: "@expo-google-fonts/jetbrains-mono/700Bold/JetBrainsMono_700Bold.ttf",
 } as const;
 
+const mesloFonts = {
+  regular: "./assets/fonts/MesloLGS-NF-Regular.ttf",
+  bold: "./assets/fonts/MesloLGS-NF-Bold.ttf",
+} as const;
+
 const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
   "expo-widgets",
   {
@@ -343,6 +348,8 @@ const config: ExpoConfig = {
             jetBrainsMonoFonts.regular,
             jetBrainsMonoFonts.medium,
             jetBrainsMonoFonts.bold,
+            mesloFonts.regular,
+            mesloFonts.bold,
           ],
         },
         android: {
@@ -370,6 +377,14 @@ const config: ExpoConfig = {
             {
               fontFamily: "JetBrainsMono-Bold",
               fontDefinitions: [{ path: jetBrainsMonoFonts.bold, weight: 700 }],
+            },
+            {
+              // One family for both weights, as on iOS, so fontWeight picks the bold file.
+              fontFamily: "MesloLGS-NF-Regular",
+              fontDefinitions: [
+                { path: mesloFonts.regular, weight: 400 },
+                { path: mesloFonts.bold, weight: 700 },
+              ],
             },
           ],
         },
