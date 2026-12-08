@@ -1,7 +1,17 @@
-import { resolveTextScaleVariables } from "./appearancePreferences";
+import { resolveAppearancePreferences, resolveTextScaleVariables } from "./appearancePreferences";
+import {
+  resolveFontFamilyVariables,
+  resolveMobileFontId,
+  resolveMobileMonoFontId,
+  type MobileFontId,
+  type MobileMonoFontId,
+} from "./fontFamilies";
 import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@t3tools/shared/themePalettes";
 import {
   DEFAULT_MOBILE_THEME_ID,
+  normalizeMobileThemeMode,
+  resolveMobileThemeAppearance,
+  resolveMobileThemeIds,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeMode,
@@ -13,6 +23,8 @@ export type MobileUniwindThemeName =
 
 export interface MobileThemeRuntimeState {
   readonly baseFontSize: number;
+  readonly fontId: MobileFontId;
+  readonly monoFontId: MobileMonoFontId;
   readonly themeAppearance: MobileThemeAppearance;
   readonly themeMode: MobileThemeMode;
 }
@@ -21,7 +33,7 @@ export type MobileThemeRuntimeOperation =
   | {
       readonly kind: "update-text-variables";
       readonly themeName: "light" | "dark" | MobileUniwindThemeName;
-      readonly variables: Readonly<Record<string, number>>;
+      readonly variables: Readonly<Record<string, string | number>>;
     }
   | {
       readonly kind: "set-appearance-mode";
@@ -37,6 +49,27 @@ const UNIWIND_THEME_NAMES: ReadonlyArray<"light" | "dark" | MobileUniwindThemeNa
     `${themeId}-dark` as const,
   ]),
 ];
+
+export function resolveMobileThemeRuntimeState(
+  stored: Parameters<typeof resolveAppearancePreferences>[0] &
+    Parameters<typeof resolveMobileThemeIds>[0] & {
+      readonly themeMode?: unknown;
+      readonly fontId?: unknown;
+      readonly monoFontId?: unknown;
+    },
+  nativeColorScheme: MobileThemeAppearance,
+): MobileThemeRuntimeState {
+  const themeMode = normalizeMobileThemeMode(stored?.themeMode);
+  const requestedAppearance = themeMode === "system" ? nativeColorScheme : themeMode;
+  const themeId = resolveMobileThemeIds(stored ?? {})[requestedAppearance];
+  return {
+    baseFontSize: resolveAppearancePreferences(stored).baseFontSize,
+    fontId: resolveMobileFontId(stored?.fontId, themeId),
+    monoFontId: resolveMobileMonoFontId(stored?.monoFontId, themeId),
+    themeMode,
+    themeAppearance: resolveMobileThemeAppearance(themeId, requestedAppearance),
+  };
+}
 
 export function getMobileUniwindThemeName(
   themeId: MobileThemeId,
@@ -54,8 +87,16 @@ export function createMobileThemeRuntimeOperations(
 ): ReadonlyArray<MobileThemeRuntimeOperation> {
   const operations: MobileThemeRuntimeOperation[] = [];
 
-  if (previous === null || previous.baseFontSize !== next.baseFontSize) {
-    const variables = resolveTextScaleVariables(next.baseFontSize);
+  if (
+    previous === null ||
+    previous.baseFontSize !== next.baseFontSize ||
+    previous.fontId !== next.fontId ||
+    previous.monoFontId !== next.monoFontId
+  ) {
+    const variables = {
+      ...resolveTextScaleVariables(next.baseFontSize),
+      ...resolveFontFamilyVariables(next.fontId, next.monoFontId),
+    };
     for (const themeName of UNIWIND_THEME_NAMES) {
       operations.push({ kind: "update-text-variables", themeName, variables });
     }
