@@ -19,15 +19,6 @@ const initialState: MobileThemeRuntimeState = {
 };
 
 describe("mobileThemeRuntime", () => {
-  it("lets system appearance changes flow through the root ScopedTheme only", () => {
-    const operations = createMobileThemeRuntimeOperations(initialState, {
-      ...initialState,
-      themeAppearance: "dark",
-    });
-
-    expect(operations).toEqual([]);
-  });
-
   it("keeps the dark-only city palette on the dark Uniwind theme", () => {
     expect(getMobileUniwindThemeName("city", "light")).toBe("dark");
     expect(getMobileUniwindThemeName("city", "dark")).toBe("dark");

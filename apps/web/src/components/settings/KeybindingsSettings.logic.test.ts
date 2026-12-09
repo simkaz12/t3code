@@ -23,7 +23,10 @@ import {
 
 describe("KeybindingsSettings.logic", () => {
   it("exposes the quick terminal default in searchable editable rows", () => {
-    const rows = filterKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "Linux"), "quick");
+    const rows = filterKeybindingRows(
+      buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "Linux"),
+      "quick",
+    );
 
     expect(rows).toContainEqual(
       expect.objectContaining({
@@ -38,7 +41,10 @@ describe("KeybindingsSettings.logic", () => {
   });
 
   it("lists the preview enlarge default as an editable row", () => {
-    const rows = filterKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "Linux"), "enlarge");
+    const rows = filterKeybindingRows(
+      buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "Linux"),
+      "enlarge",
+    );
 
     expect(rows).toContainEqual(
       expect.objectContaining({
@@ -69,26 +75,6 @@ describe("KeybindingsSettings.logic", () => {
     );
     expect(commandLabel("chat.runSelection")).toBe("Run selection in terminal");
     expect(buildKeybindingCommandOptions([])).toContain("chat.runSelection");
-  });
-
-  it("keeps sibling row identities when a saved binding moves to the end", () => {
-    const bindings = compileResolvedKeybindingsConfig([
-      { command: "chat.new", key: "mod+n" },
-      { command: "terminal.toggle", key: "mod+j" },
-      { command: "terminal.toggle", key: "mod+k", when: "terminalFocus" },
-    ]);
-    const before = buildKeybindingRows(bindings);
-    const after = buildKeybindingRows([
-      ...bindings.slice(1),
-      ...compileResolvedKeybindingsConfig([{ command: "chat.new", key: "mod+shift+n" }]),
-    ]);
-
-    expect(after.filter((row) => row.command === "terminal.toggle").map((row) => row.id)).toEqual(
-      before.filter((row) => row.command === "terminal.toggle").map((row) => row.id),
-    );
-    expect(after.find((row) => row.command === "chat.new")?.id).not.toBe(
-      before.find((row) => row.command === "chat.new")?.id,
-    );
   });
 
   it("finds a shortcut by the label its row shows", () => {

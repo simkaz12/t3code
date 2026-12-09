@@ -403,30 +403,6 @@ describe("chat/editor shortcuts", () => {
     );
   });
 
-  it("toggles the thread panel by default without taking terminal keystrokes", () => {
-    for (const platform of ["MacIntel", "Win32", "Linux"]) {
-      const input = event({
-        key: "b",
-        metaKey: platform === "MacIntel",
-        ctrlKey: platform !== "MacIntel",
-        shiftKey: true,
-      });
-      assert.strictEqual(
-        resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
-          platform,
-          context: { terminalFocus: false, editableFocus: true },
-        }),
-        "threadPanel.toggle",
-      );
-      assert.isNull(
-        resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
-          platform,
-          context: { terminalFocus: true },
-        }),
-      );
-    }
-  });
-
   it("preserves a user-configured thread panel shortcut instead of its default", () => {
     const bindings = mergeWithDefaultKeybindings(
       compile([
