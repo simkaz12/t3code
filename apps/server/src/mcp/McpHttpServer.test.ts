@@ -115,7 +115,7 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
 );
 
 const layerMemoryTest = McpHttpServer.toolkitRegistration(MemoryToolkit, MemoryHandlers.layer).pipe(
-  Layer.provideMerge(McpServer.McpServer.layer),
+  Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(MemoryClient)({}),
