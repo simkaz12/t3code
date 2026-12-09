@@ -1,6 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { CodeViewHandle } from "@pierre/diffs/react";
+import { useGT } from "gt-react";
 import type { Ref } from "react";
 
 import { useRenderedAppearance } from "~/hooks/useTheme";
@@ -10,8 +11,8 @@ import {
   buildFileDiffContentVersion,
   buildFileDiffIdentityKey,
   getRenderablePatch,
-  resolveDiffThemeName,
   resolveFileDiffPath,
+  useDiffThemeName,
 } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
@@ -37,7 +38,9 @@ export default function ArtifactDiffView(props: {
   readonly codeViewRef: Ref<CodeViewHandle<undefined, undefined>>;
 }) {
   const { threadRef, summary } = props;
+  const gt = useGT();
   const resolvedTheme = useRenderedAppearance();
+  const diffThemeName = useDiffThemeName(resolvedTheme);
   const settings = useClientSettings((current) => ({
     diffIgnoreWhitespace: current.diffIgnoreWhitespace,
     wordWrap: current.wordWrap,
@@ -64,9 +67,9 @@ export default function ArtifactDiffView(props: {
       return <p className="px-3 py-2 text-2xs text-error/80">{checkpointDiff.error}</p>;
     }
     if (checkpointDiff.isPending && checkpointDiff.data === null) {
-      return <DiffPanelLoadingState label="Loading checkpoint diff..." />;
+      return <DiffPanelLoadingState label={gt`Loading checkpoint diff...`} />;
     }
-    return <ArtifactDiffMessage>No patch available for this selection.</ArtifactDiffMessage>;
+    return <ArtifactDiffMessage>{gt`No patch available for this selection.`}</ArtifactDiffMessage>;
   }
 
   if (renderablePatch.kind === "raw") {
@@ -78,7 +81,7 @@ export default function ArtifactDiffView(props: {
     (candidate) => normalizeDiffPath(resolveFileDiffPath(candidate)) === path,
   );
   if (!fileDiff) {
-    return <ArtifactDiffMessage>No changes to this file in this turn.</ArtifactDiffMessage>;
+    return <ArtifactDiffMessage>{gt`No changes to this file in this turn.`}</ArtifactDiffMessage>;
   }
 
   const fileKey = buildFileDiffIdentityKey(fileDiff);
@@ -99,7 +102,7 @@ export default function ArtifactDiffView(props: {
         diffStyle: "split",
         lineDiffType: "none",
         overflow: settings.wordWrap ? "wrap" : "scroll",
-        theme: resolveDiffThemeName(resolvedTheme),
+        theme: diffThemeName,
         preferredHighlighter: PREFERRED_HIGHLIGHTER,
         themeType: resolvedTheme,
         stickyHeaders: true,
