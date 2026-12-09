@@ -556,7 +556,7 @@ export function AppearanceScreen() {
   const systemColorsAvailable = isSystemColorsAvailable();
   const systemPalettes = systemColorsAvailable ? readSystemColorPalettes() : null;
   const availableThemes = MOBILE_THEME_OPTIONS.filter(
-    (option) => option.id !== "material-you" || systemColorsAvailable,
+    (option) => option.id !== "city" && (option.id !== "material-you" || systemColorsAvailable),
   );
   const themeRows = Array.from({ length: Math.ceil(availableThemes.length / 2) }, (_, row) =>
     availableThemes.slice(row * 2, row * 2 + 2),
