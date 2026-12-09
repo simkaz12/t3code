@@ -228,7 +228,6 @@ import { usePreviewSession } from "./preview/usePreviewSession";
 import {
   previewMiniPlayerSourceKey,
   selectThreadPreviewMiniPlayer,
-  selectThreadPreviewMiniPlayerTabId,
   usePreviewMiniPlayerStore,
 } from "../previewMiniPlayerStore";
 import { threadPullRequestPanelTarget } from "./pullRequest/pullRequestDetail.logic";
@@ -2347,12 +2346,10 @@ export default function ChatView(props: ChatViewProps) {
   const togglePreviewExpanded = (repeat: boolean) => {
     if (!activeThreadRef || !canOperatePreview) return false;
     if (repeat) return;
-    const miniPlayerTabId = previewMiniPlayerVisible
-      ? selectThreadPreviewMiniPlayerTabId(
-          usePreviewMiniPlayerStore.getState().byThreadKey,
-          activeThreadRef,
-        )
+    const source = previewMiniPlayerVisible
+      ? selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, activeThreadRef)?.source
       : null;
+    const miniPlayerTabId = source?.kind === "browser" ? source.tabId : null;
     return usePreviewExpandedStore.getState().toggle(activeThreadRef, miniPlayerTabId);
   };
   const togglePreviewExpandedStable = useStableCallback(togglePreviewExpanded);

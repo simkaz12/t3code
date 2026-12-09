@@ -16,7 +16,6 @@ import {
 } from "./runtimeModeConfig";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
-import { useRightPanelStore } from "~/rightPanelStore";
 import {
   importPastedComposerText,
   type PastedComposerClipboard,
@@ -3936,7 +3935,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isModelPickerOpen: () => isComposerModelPickerOpen,
       isTriggerMenuOpen: () =>
         !isLiteralPendingAnswer &&
-        (composerMenuOpenRef.current || resolveActiveComposerTrigger().trigger !== null),
+        (composerMenuOpen || resolveActiveComposerTrigger().trigger !== null),
       isVoiceInputActive: () => voiceInputActive,
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
@@ -4109,6 +4108,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       voiceInputActive,
       applyPromptReplacementStable,
       isComposerModelPickerOpen,
+      composerMenuOpen,
       openModelPickerStable,
       readComposerSnapshotStable,
       resetComposerTrigger,
