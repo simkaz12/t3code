@@ -112,7 +112,12 @@ vi.mock(import("./ui/toast"), async (original) => {
 import { useClosedViewStore } from "../closedViewStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
-import { PULL_REQUESTS_PANEL_REF, useRightPanelStore } from "../rightPanelStore";
+import {
+  ISSUES_PANEL_REF,
+  PULL_REQUESTS_PANEL_REF,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { writePullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
 import { ReopenClosedViewShortcut } from "./ReopenClosedViewShortcut";
@@ -145,6 +150,7 @@ function setWorkflowRuns(result: readonly string[] | "pending" | "failed") {
           }),
   );
 }
+let menuAction: ((action: string) => void) | undefined;
 
 function setup() {
   vi.clearAllMocks();
@@ -172,7 +178,12 @@ async function renderShortcut() {
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
   window.desktopBridge = {
     preview: { setForwardedShortcuts: state.setShortcuts },
-    onMenuAction: () => () => {},
+    onMenuAction: (listener: (action: string) => void) => {
+      menuAction = listener;
+      return () => {
+        menuAction = undefined;
+      };
+    },
   } as unknown as NonNullable<typeof window.desktopBridge>;
   stack.defer(() => {
     delete window.desktopBridge;
