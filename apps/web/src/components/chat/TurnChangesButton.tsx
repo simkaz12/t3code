@@ -28,7 +28,7 @@ export function TurnChangesButton({ messageId }: { readonly messageId: MessageId
             onClick={() =>
               openArtifactModal(routeThreadKey, { kind: "turn", runId: summary.runId })
             }
-            aria-label={gt("View changes from this response")}
+            aria-label={gt`View changes from this response`}
           />
         }
       >

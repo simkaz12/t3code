@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
-import { ComposerSurface } from "./ComposerSurface";
+import { ComposerSurface, composerMainSurfaceClassName } from "./ComposerSurface";
 
 const CITY_COLORS: Partial<ThemeColors> = {
   canvas: "#181a1f",
@@ -179,7 +179,11 @@ function composerUi(scenario: Scenario) {
               </ComposerBanner.Dock>
             ) : null}
             <div className="relative">
-              <ComposerSurface.Main className={scenario.mainClassName}>
+              <div
+                data-chat-composer-main-surface="true"
+                className={composerMainSurfaceClassName(scenario.mainClassName)}
+                data-inline-resting-controls="true"
+              >
                 <div data-chat-composer-surface="true" className="rounded-3xl">
                   <div className="relative px-3 pt-3.5 pb-2 sm:px-4 sm:pt-4">
                     <textarea
@@ -194,7 +198,7 @@ function composerUi(scenario: Scenario) {
                     </div>
                   </div>
                 </div>
-              </ComposerSurface.Main>
+              </div>
             </div>
           </form>
         </div>

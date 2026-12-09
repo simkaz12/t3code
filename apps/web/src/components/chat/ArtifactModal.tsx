@@ -189,7 +189,7 @@ function ArtifactBody(props: {
   const { threadKey, target, threadRef, cwd, view } = props;
   const gt = useGT();
   if (threadRef === null) {
-    return <FileSurfaceFailure message={gt("The thread for this artifact is unavailable.")} />;
+    return <FileSurfaceFailure message={gt`The thread for this artifact is unavailable.`} />;
   }
 
   const summary = view === "diff" ? findArtifactSummary(target, props.summaries) : undefined;
@@ -264,7 +264,7 @@ function ArtifactModal(props: {
     };
   }, []);
 
-  const title = target ? artifactTitle(target, cwd) : gt("Changes");
+  const title = target ? artifactTitle(target, cwd) : gt`Changes`;
   const toggleFullFile = () => updateArtifactModal({ view: view === "diff" ? "file" : "diff" });
   const toggleRaw = () => updateArtifactModal({ markdownRaw: !markdownRaw });
 
@@ -339,7 +339,7 @@ function ArtifactModal(props: {
               aria-pressed={markdownRaw}
               onClick={toggleRaw}
             >
-              {markdownRaw ? gt("Rendered") : gt("Raw")}
+              {markdownRaw ? gt`Rendered` : gt`Raw`}
               <Kbd>r</Kbd>
             </Button>
           ) : null}
@@ -351,11 +351,11 @@ function ArtifactModal(props: {
               aria-pressed={view === "file"}
               onClick={toggleFullFile}
             >
-              {view === "diff" ? gt("Full file") : gt("Diff")}
+              {view === "diff" ? gt`Full file` : gt`Diff`}
               <Kbd>f</Kbd>
             </Button>
           ) : null}
-          <DialogClose render={<Button size="icon-sm" variant="ghost" aria-label={gt("Close")} />}>
+          <DialogClose render={<Button size="icon-sm" variant="ghost" aria-label={gt`Close`} />}>
             <XIcon />
           </DialogClose>
         </div>
@@ -384,7 +384,7 @@ function ArtifactModal(props: {
                 />
               </Suspense>
             ) : (
-              <FileSurfaceFailure message={gt("No changed files for this response.")} />
+              <FileSurfaceFailure message={gt`No changed files for this response.`} />
             )}
           </div>
         </div>

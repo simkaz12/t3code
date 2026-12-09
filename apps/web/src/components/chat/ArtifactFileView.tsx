@@ -18,6 +18,7 @@ import {
 } from "../files/fileSurfaceChrome";
 import { useProjectFileQuery } from "../files/projectFilesQueryState";
 import ReadOnlySourcePreview from "../files/ReadOnlySourcePreview";
+import { previewPositionKey } from "../files/previewPosition";
 import { useFileLineReveal } from "../files/useFileLineReveal";
 import { WorkspaceImagePreview } from "../files/WorkspaceImagePreview";
 import type { ArtifactOpenHandler } from "./artifactModalMode";
@@ -64,7 +65,7 @@ function ArtifactWorkspaceFileView(props: {
   const isImage = isWorkspaceImagePreviewPath(relativePath);
   const fileAccess = useFilesystemReadAccess(environmentId);
   const file = useProjectFileQuery(environmentId, cwd, relativePath, !isImage);
-  const onFilePostRender = useFileLineReveal(relativePath, props.line ?? null, 1);
+  const onFilePostRender = useFileLineReveal(relativePath, previewPositionKey(environmentId, threadRef.threadId, cwd, relativePath), props.line ?? null, 1)("codeView");
   useWorkspaceMutationRefresh({
     enabled: !isImage,
     mutationId: props.workspaceMutationId,
