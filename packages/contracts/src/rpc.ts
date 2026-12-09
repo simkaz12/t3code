@@ -1,4 +1,9 @@
 import {
+  UnifiedPushCapability,
+  UnifiedPushSubscriptionError,
+  UnifiedPushSubscriptionInput,
+} from "./unifiedPush.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -623,6 +628,9 @@ export const WS_METHODS = {
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
+  unifiedPushGetCapability: "unifiedPush.getCapability",
+  unifiedPushUpsertSubscription: "unifiedPush.upsertSubscription",
+  unifiedPushRemoveSubscription: "unifiedPush.removeSubscription",
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
@@ -819,6 +827,24 @@ const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   payload: Schema.Struct({}),
   success: ServerConfig,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsUnifiedPushGetCapabilityRpc = Rpc.make(WS_METHODS.unifiedPushGetCapability, {
+  payload: Schema.Struct({}),
+  success: UnifiedPushCapability,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsUnifiedPushUpsertSubscriptionRpc = Rpc.make(WS_METHODS.unifiedPushUpsertSubscription, {
+  payload: UnifiedPushSubscriptionInput,
+  success: Schema.Void,
+  error: Schema.Union([UnifiedPushSubscriptionError, EnvironmentAuthorizationError]),
+});
+
+const WsUnifiedPushRemoveSubscriptionRpc = Rpc.make(WS_METHODS.unifiedPushRemoveSubscription, {
+  payload: Schema.Struct({}),
+  success: Schema.Void,
+  error: Schema.Union([UnifiedPushSubscriptionError, EnvironmentAuthorizationError]),
 });
 
 export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, {
@@ -2892,6 +2918,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
+  WsUnifiedPushGetCapabilityRpc,
+  WsUnifiedPushUpsertSubscriptionRpc,
+  WsUnifiedPushRemoveSubscriptionRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,

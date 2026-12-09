@@ -41,11 +41,13 @@ import {
   refreshAgentAwarenessRegistration,
   registerLiveActivityPushToken,
   setAgentAwarenessRelayTokenProvider,
+  setAndroidAgentNotificationDeliveryMode,
   type AgentAwarenessRegistrationError,
   type AgentAwarenessRegistrationServices,
 } from "./remoteRegistration";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { configureAndroidAgentNotifications } from "./androidNotifications";
 
 vi.mock("./androidNotifications", () => ({
   supportsAndroidAgentNotifications: vi.fn(() => true),
@@ -247,7 +249,10 @@ const layerPersistenceTest = Layer.merge(
           try: () => saveAgentAwarenessRegistrationRecord(record),
           catch: storageFailure,
         }),
-      clearAgentAwarenessRegistrationRecord: unexpectedStorage(),
+      clearAgentAwarenessRegistrationRecord: Effect.tryPromise({
+        try: () => clearAgentAwarenessRegistrationRecord(),
+        catch: storageFailure,
+      }),
       loadRecentThreadShortcuts: unexpectedStorage(),
       saveRecentThreadShortcuts: unexpectedStorage,
     }),
@@ -733,6 +738,83 @@ describe("makeRelayDeviceRegistrationRequest", () => {
         Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
         Effect.provide(layerRelayTest),
       );
+    },
+  );
+  it.effect("skips Firebase and relay device registration when Android uses UnifiedPush", () => {
+    vi.spyOn(Platform, "OS", "get").mockReturnValue("android");
+    vi.mocked(loadPreferences).mockResolvedValueOnce({
+      androidNotificationDelivery: "unified-push",
+    });
+    vi.mocked(Notifications.getDevicePushTokenAsync).mockClear();
+    vi.mocked(configureAndroidAgentNotifications).mockClear();
+    Constants.expoConfig!.extra = { relay: { url: "https://relay.example.test" } };
+    const token = vi.fn(() => Promise.resolve("clerk-token"));
+    setAgentAwarenessRelayTokenProvider(token, "user-a");
+
+    return Effect.gen(function* () {
+      yield* runBackgroundOperations();
+      expect(Notifications.getDevicePushTokenAsync).not.toHaveBeenCalled();
+      expect(configureAndroidAgentNotifications).not.toHaveBeenCalled();
+      expect(token).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layerRelayTest));
+  });
+
+  it.effect.each(["online", "offline"] as const)(
+    "removes the Connect device when switching to UnifiedPush while %s and registers it on return",
+    (connection) => {
+      vi.spyOn(Platform, "OS", "get").mockReturnValue("android");
+      vi.spyOn(Platform, "Version", "get").mockReturnValue(36);
+      vi.mocked(Notifications.getDevicePushTokenAsync).mockResolvedValue({
+        type: "android",
+        data: "test-fcm-token",
+      });
+      Constants.expoConfig!.extra = { relay: { url: "https://relay.example.test" } };
+      const deviceMethods: string[] = [];
+      let offline = false;
+      const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (request.url.endsWith("/v1/client/dpop-token")) {
+          return Response.json({
+            access_token: "relay-dpop-token",
+            issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+            token_type: "DPoP",
+            expires_in: 300,
+            scope: "mobile:registration",
+          });
+        }
+        deviceMethods.push(request.method);
+        if (offline) throw new Error("Connect unreachable");
+        return Response.json({ ok: true });
+      };
+      const token = () => Promise.resolve("clerk-token");
+
+      return Effect.gen(function* () {
+        setAgentAwarenessRelayTokenProvider(token, "user-a");
+        yield* runBackgroundOperations();
+        expect(deviceMethods).toEqual(["POST"]);
+        expect(registrationRecordStore.current).not.toBeNull();
+
+        offline = connection === "offline";
+        setAndroidAgentNotificationDeliveryMode("unified-push");
+        yield* runBackgroundOperations();
+        expect(deviceMethods).toEqual(["POST", "DELETE"]);
+
+        if (offline) {
+          expect(registrationRecordStore.current).not.toBeNull();
+          offline = false;
+          __resetAgentAwarenessRemoteRegistrationForTest();
+          setAndroidAgentNotificationDeliveryMode("unified-push");
+          setAgentAwarenessRelayTokenProvider(token, "user-a");
+          yield* runBackgroundOperations();
+          expect(deviceMethods).toEqual(["POST", "DELETE", "DELETE"]);
+        }
+        expect(registrationRecordStore.current).toBeNull();
+
+        setAndroidAgentNotificationDeliveryMode("connect");
+        yield* runBackgroundOperations();
+        expect(deviceMethods.at(-1)).toBe("POST");
+        expect(registrationRecordStore.current).not.toBeNull();
+      }).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch), Effect.provide(layerRelayTest));
     },
   );
 

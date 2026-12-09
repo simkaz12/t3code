@@ -182,6 +182,31 @@ describe("command permissions", () => {
       expect(registry.get(saving.permissionAtom(env))).toBe(true);
     }),
   );
+  it.effect.each([
+    WS_METHODS.unifiedPushGetCapability,
+    WS_METHODS.unifiedPushUpsertSubscription,
+    WS_METHODS.unifiedPushRemoveSubscription,
+  ])("requires paired environment thread access for %s", (method) =>
+    Effect.gen(function* () {
+      const registry = yield* setup;
+      const permissions = createCommandPermissions(runtime, method);
+      registry.set(sessions(env), AsyncResult.success(grant(false)));
+      expect(registry.get(permissions.permissionAtom(env))).toBe(false);
+      expect((yield* permissions.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
+        "EnvironmentAuthorizationError",
+      );
+      registry.set(
+        sessions(env),
+        AsyncResult.success({
+          ...grant(false),
+          scopes: [AuthOrchestrationReadScope],
+          permissions: [AuthOrchestrationReadScope],
+        }),
+      );
+      expect(registry.get(permissions.permissionAtom(env))).toBe(true);
+      yield* permissions.authorize(registry, env);
+    }),
+  );
   it.effect("waits for an initial grant", () =>
     Effect.gen(function* () {
       const registry = yield* setup;

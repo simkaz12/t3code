@@ -67,6 +67,8 @@ const AgentAwarenessOperation = Schema.Literals([
   "load-live-activity-prime-preferences",
   "prime-live-activity",
   "load-registration-record",
+  "save-registration-record",
+  "clear-registration-record",
 ]);
 
 export class AgentAwarenessOperationError extends Schema.TaggedError<AgentAwarenessOperationError>()(
@@ -107,8 +109,16 @@ let registeredWithPushToken = false;
 let nativePushTokenRotations = 0;
 let pushTokenSubscription: { remove: () => void } | null = null;
 let appStateSubscription: { remove: () => void } | null = null;
+let androidDeliveryMode: Preferences["androidNotificationDelivery"];
+const androidDeviceRelayLock = Semaphore.makeUnsafe(1);
 
-export type AgentAwarenessRegistrationStatus = "unknown" | "pending" | "registered" | "failed";
+export type AgentAwarenessRegistrationStatus =
+  | "unknown"
+  | "pending"
+  | "registered"
+  | "failed"
+  | "removing-connect"
+  | "connect-removal-failed";
 let registrationStatus: AgentAwarenessRegistrationStatus = "unknown";
 const registrationStatusListeners = new Set<() => void>();
 
@@ -186,7 +196,38 @@ function canRegisterRemoteLiveActivities(): boolean {
 }
 
 function canRegisterPushNotifications(): boolean {
-  return Platform.OS === "ios" || Platform.OS === "android";
+  return Platform.OS === "ios" || (Platform.OS === "android" && !usesUnifiedPush());
+}
+
+function usesUnifiedPush(preferences?: Preferences): boolean {
+  return (
+    Platform.OS === "android" &&
+    (androidDeliveryMode ?? preferences?.androidNotificationDelivery) === "unified-push"
+  );
+}
+
+export function setAndroidAgentNotificationDeliveryMode(
+  mode: NonNullable<Preferences["androidNotificationDelivery"]>,
+): void {
+  if (Platform.OS !== "android" || androidDeliveryMode === mode) return;
+  const previous = androidDeliveryMode;
+  androidDeliveryMode = mode;
+  if (mode === "unified-push") {
+    deviceRegistrationGeneration++;
+    activeDeviceRegistration = null;
+    pendingDeviceRegistration = null;
+    pushTokenSubscription?.remove();
+    pushTokenSubscription = null;
+    appStateSubscription?.remove();
+    appStateSubscription = null;
+    androidDeviceReplayedAt = null;
+    clearAndroidAgentNotifications();
+    setRegistrationStatus("unknown");
+    retryAndroidConnectDeviceRemoval();
+  } else if (previous === "unified-push" && relayTokenProvider) {
+    ensureAppStateListener();
+    enqueueDeviceRegistration({}, "device registration after choosing T3 Connect failed");
+  }
 }
 
 function shouldRegisterAgentAwarenessDeviceForProvider(
@@ -233,12 +274,23 @@ export function setAgentAwarenessRelayTokenProvider(
     endLocalLiveActivities("live activity cleanup after cloud sign-out failed");
     publishWidget({ kind: "signed-out" });
     setRegistrationStatus("unknown");
-    void clearAgentAwarenessRegistrationRecord().catch((error: unknown) => {
+    const clear = async () => {
+      if (Platform.OS === "android") {
+        const preferences = await loadPreferences();
+        if (relayTokenProvider || usesUnifiedPush(preferences)) return;
+      }
+      await clearAgentAwarenessRegistrationRecord();
+    };
+    void clear().catch((error: unknown) => {
       logRegistrationError("clear registration record on sign-out failed", error);
     });
     return;
   }
-  ensurePushTokenListener();
+  if (usesUnifiedPush()) {
+    retryAndroidConnectDeviceRemoval();
+    return;
+  }
+  if (Platform.OS !== "android") ensurePushTokenListener();
   ensureAppStateListener();
   runRegistrationInBackground(
     refreshActiveLiveActivityRemoteRegistration(),
@@ -281,7 +333,7 @@ function iosMajorVersion(): number {
 }
 
 const nativePushTokenRegistration = Effect.fn("remoteRegistration.nativePushTokenRegistration")(
-  function* (observedPushToken?: string) {
+  function* (expectedGeneration: number, observedPushToken?: string) {
     if (!canRegisterPushNotifications() || !supportsAgentAwarenessPush()) {
       return { notificationsEnabled: false, pushToken: null, notificationPermissionGranted: false };
     }
@@ -293,6 +345,9 @@ const nativePushTokenRegistration = Effect.fn("remoteRegistration.nativePushToke
           cause,
         }),
     });
+    if (expectedGeneration !== deviceRegistrationGeneration) {
+      return { notificationsEnabled: false, pushToken: null, notificationPermissionGranted: false };
+    }
     // Android FCM data delivery is independent of notification presentation permission.
     if (!permissions.granted && Platform.OS !== "android") {
       return { notificationsEnabled: false, pushToken: null, notificationPermissionGranted: false };
@@ -445,6 +500,17 @@ const registerDeviceWithRelay = Effect.fn("remoteRegistration.registerDeviceWith
   }
 
   const client = yield* ManagedRelay.ManagedRelayClient;
+  if (body.platform === "android" && persisted?.identity !== identity) {
+    yield* storage
+      .saveAgentAwarenessRegistrationRecord({ identity, signature: "" })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new AgentAwarenessOperationError({ operation: "save-registration-record", cause }),
+        ),
+      );
+    if (expectedGeneration !== deviceRegistrationGeneration) return;
+  }
   yield* client.registerDevice({
     clerkToken: token,
     payload,
@@ -470,8 +536,8 @@ const unregisterDeviceWithRelay = Effect.fn("remoteRegistration.unregisterDevice
   function* (input: {
     readonly deviceId: string;
     readonly tokenProvider: () => Promise<string | null>;
-  }): Effect.fn.Return<void, AgentAwarenessRegistrationError, ManagedRelay.ManagedRelayClient> {
-    if (!readRelayConfig()) return;
+  }): Effect.fn.Return<boolean, AgentAwarenessRegistrationError, ManagedRelay.ManagedRelayClient> {
+    if (!readRelayConfig()) return false;
     const token = yield* Effect.tryPromise({
       try: input.tokenProvider,
       catch: (cause) =>
@@ -481,7 +547,7 @@ const unregisterDeviceWithRelay = Effect.fn("remoteRegistration.unregisterDevice
         }),
     });
     if (!token) {
-      return;
+      return false;
     }
 
     const client = yield* ManagedRelay.ManagedRelayClient;
@@ -489,8 +555,69 @@ const unregisterDeviceWithRelay = Effect.fn("remoteRegistration.unregisterDevice
       clerkToken: token,
       deviceId: input.deviceId,
     });
+    return true;
   },
 );
+
+const removeConnectDeviceInUnifiedPushMode = Effect.fn(
+  "remoteRegistration.removeConnectDeviceInUnifiedPushMode",
+)(function* () {
+  if (!usesUnifiedPush()) return;
+  const storage = yield* MobileStorage.MobileStorage;
+  const record = yield* storage.loadAgentAwarenessRegistrationRecord.pipe(
+    Effect.mapError(
+      (cause) => new AgentAwarenessOperationError({ operation: "load-registration-record", cause }),
+    ),
+  );
+  if (!usesUnifiedPush()) return;
+  if (record === null) {
+    setRegistrationStatus("unknown");
+    return;
+  }
+
+  const provider = relayTokenProvider;
+  if (!provider || record.identity !== (relayTokenProviderIdentity ?? "")) {
+    setRegistrationStatus("connect-removal-failed");
+    return;
+  }
+
+  setRegistrationStatus("removing-connect");
+  const deviceId = yield* storage.loadAgentAwarenessDeviceId.pipe(
+    Effect.mapError(
+      (cause) =>
+        new AgentAwarenessOperationError({
+          operation: "load-device-unregistration-identifier",
+          cause,
+        }),
+    ),
+  );
+  if (!usesUnifiedPush()) return;
+  if (deviceId && (yield* unregisterDeviceWithRelay({ deviceId, tokenProvider: provider }))) {
+    yield* storage.clearAgentAwarenessRegistrationRecord.pipe(
+      Effect.mapError(
+        (cause) =>
+          new AgentAwarenessOperationError({ operation: "clear-registration-record", cause }),
+      ),
+    );
+    if (usesUnifiedPush()) setRegistrationStatus("unknown");
+  } else if (usesUnifiedPush()) {
+    setRegistrationStatus("connect-removal-failed");
+  }
+});
+
+export function retryAndroidConnectDeviceRemoval(): void {
+  if (!usesUnifiedPush()) return;
+  runRegistrationInBackground(
+    androidDeviceRelayLock.withPermit(removeConnectDeviceInUnifiedPushMode()).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          if (usesUnifiedPush()) setRegistrationStatus("connect-removal-failed");
+        }),
+      ),
+    ),
+    "Connect device removal after choosing UnifiedPush failed",
+  );
+}
 
 function environmentPublishesAgentActivity(environmentId: EnvironmentId): boolean {
   return (
@@ -665,7 +792,11 @@ function startPendingDeviceRegistration(): void {
     const result = await settleAsyncResult(() =>
       runtime.runPromiseExit(registerDevice(next.input, generation)),
     );
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+    if (
+      generation === deviceRegistrationGeneration &&
+      result._tag === "Failure" &&
+      !isAtomCommandInterrupted(result)
+    ) {
       // Refresh failures leave the relay's accepted registration intact; preserve registered status.
       // A sign-out or account switch meanwhile owns the status, so an obsolete run leaves it alone.
       if (generation === deviceRegistrationGeneration && registrationStatus !== "registered") {
@@ -681,6 +812,7 @@ function startPendingDeviceRegistration(): void {
 }
 
 function enqueueDeviceRegistration(input: DeviceRegistrationInput, context: string): void {
+  if (usesUnifiedPush()) return;
   if (
     activeDeviceRegistration &&
     !registrationAddsInformation(activeDeviceRegistration.input, input)
@@ -732,6 +864,11 @@ const registerDevice = Effect.fn("remoteRegistration.registerDevice")(function* 
     input.preferencesOverride,
   );
   if (expectedGeneration !== deviceRegistrationGeneration) return;
+  if (usesUnifiedPush(preferences)) {
+    setRegistrationStatus("unknown");
+    return;
+  }
+  if (relayTokenProvider) ensurePushTokenListener();
   if (relayTokenProvider && relayTokenProviderIdentity) {
     configureAndroidAgentNotifications(
       deviceId,
@@ -739,12 +876,15 @@ const registerDevice = Effect.fn("remoteRegistration.registerDevice")(function* 
       preferences.liveActivitiesEnabled !== false,
     );
   }
-  const pushTokenRegistration = yield* nativePushTokenRegistration(input?.observedPushToken);
+  const pushTokenRegistration = yield* nativePushTokenRegistration(
+    expectedGeneration,
+    input.observedPushToken,
+  );
   const bundleId =
     Platform.OS === "android"
       ? Constants.expoConfig?.android?.package?.trim()
       : Constants.expoConfig?.ios?.bundleIdentifier?.trim();
-  yield* registerDeviceWithRelay(
+  const register = registerDeviceWithRelay(
     makeRelayDeviceRegistrationRequest({
       deviceId,
       label:
@@ -770,6 +910,7 @@ const registerDevice = Effect.fn("remoteRegistration.registerDevice")(function* 
     expectedGeneration,
     input.force,
   );
+  yield* Platform.OS === "android" ? androidDeviceRelayLock.withPermit(register) : register;
 });
 
 function ensurePushTokenListener(): void {
@@ -881,6 +1022,7 @@ export function updateAgentAwarenessRegistrationPreferences(
 }
 
 export function __resetAgentAwarenessRemoteRegistrationForTest(): void {
+  androidDeliveryMode = undefined;
   pushTokenSubscription?.remove();
   pushTokenSubscription = null;
   appStateSubscription?.remove();
@@ -924,7 +1066,8 @@ export const unregisterAgentAwarenessDeviceForCurrentUser: (
     if (!deviceId) {
       return;
     }
-    yield* unregisterDeviceWithRelay({ deviceId, tokenProvider });
+    const unregister = unregisterDeviceWithRelay({ deviceId, tokenProvider });
+    yield* Platform.OS === "android" ? androidDeviceRelayLock.withPermit(unregister) : unregister;
   },
   Effect.catch((error) =>
     Effect.sync(() => {

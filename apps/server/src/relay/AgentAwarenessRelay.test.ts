@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   EnvironmentId,
   EventId,
+  MessageId,
   NodeId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
@@ -14,6 +15,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -35,6 +37,10 @@ import {
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import {
+  unifiedPushActivityAlert,
+  unifiedPushActivityState,
+} from "../notifications/UnifiedPushActivity.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as AgentAwarenessRelay from "./AgentAwarenessRelay.ts";
@@ -113,6 +119,211 @@ function waitingChild(
     ...overrides,
   });
 }
+
+describe("direct activity alerts", () => {
+  const environmentId = EnvironmentId.make("direct-environment");
+  const startedAt = DateTime.makeUnsafe(NOW).epochMilliseconds;
+  const now = DateTime.makeUnsafe(startedAt + 1_000);
+
+  const alertFor = (
+    event: OrchestrationV2DomainEvent,
+    thread: OrchestrationV2ThreadShell,
+    options: Partial<
+      Pick<
+        Parameters<typeof unifiedPushActivityAlert>[0],
+        "now" | "previous" | "pendingSubagentRequest"
+      >
+    > = {},
+  ) => {
+    const state = projectThreadAwarenessV2({
+      environmentId,
+      project: { title: "Project" },
+      thread,
+      pendingSubagentRequest: options.pendingSubagentRequest ?? null,
+    });
+    assert.isNotNull(state);
+    return unifiedPushActivityAlert({
+      event,
+      thread,
+      state: state!,
+      previous: undefined,
+      startedAt,
+      now: now.epochMilliseconds,
+      ...options,
+    });
+  };
+
+  it.each(["completed", "failed"] as const)(
+    "alerts on a live %s run and suppresses old snapshots",
+    (status) => {
+      const runId = RunId.make("terminal");
+      const thread = shell({
+        status,
+        latestRunId: runId,
+        latestRunCompletedAt: now,
+        updatedAt: now,
+      });
+      const event = {
+        id: EventId.make("terminal"),
+        type: "run.updated",
+        threadId: THREAD_ID,
+        runId,
+        occurredAt: now,
+        payload: {
+          id: runId,
+          threadId: THREAD_ID,
+          ordinal: 1,
+          providerInstanceId: thread.providerInstanceId,
+          modelSelection: thread.modelSelection,
+          providerThreadId: null,
+          userMessageId: MessageId.make("terminal"),
+          rootNodeId: null,
+          activeAttemptId: null,
+          status,
+          requestedAt: now,
+          startedAt: now,
+          completedAt: now,
+          checkpointId: null,
+          contextHandoffId: null,
+        },
+      } satisfies OrchestrationV2DomainEvent;
+      const alert = alertFor(event, thread);
+      assert.include(alert, {
+        version: 1,
+        source: "unified-push",
+        environmentId,
+        threadId: THREAD_ID,
+        phase: status,
+      });
+      assert.equal(
+        alertFor(event, { ...thread, updatedAt: DateTime.add(now, { seconds: 1 }) })?.alert_id,
+        alert?.alert_id,
+      );
+      assert.isNull(alertFor(event, thread, { now: now.epochMilliseconds + 120_000 }));
+      assert.isNull(alertFor({ ...event, occurredAt: DateTime.makeUnsafe(startedAt - 1) }, thread));
+    },
+  );
+
+  it.each([
+    ["user_input", "waiting_for_input"],
+    ["permission", "waiting_for_approval"],
+  ] as const)("alerts on live %s and suppresses continued attention", (kind, phase) => {
+    const id = RuntimeRequestId.make("request");
+    const thread = shell({ pendingRuntimeRequest: { id, kind, createdAt: now } });
+    const event = {
+      id: EventId.make("request"),
+      type: "runtime-request.updated",
+      threadId: THREAD_ID,
+      occurredAt: now,
+      payload: {
+        id,
+        nodeId: NodeId.make("request"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind,
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    } satisfies OrchestrationV2DomainEvent;
+    assert.equal(alertFor(event, thread)?.phase, phase);
+    assert.isNull(alertFor(event, thread, { previous: { phase, requestId: "previous-request" } }));
+    assert.isNull(
+      alertFor({ ...event, payload: { ...event.payload, status: "resolved" } }, thread),
+    );
+  });
+
+  const waitEvent = (): OrchestrationV2DomainEvent => ({
+    id: EventId.make("wait"),
+    type: "runtime-request.updated",
+    threadId: THREAD_ID,
+    occurredAt: now,
+    payload: {
+      id: RuntimeRequestId.make("unrelated"),
+      nodeId: NodeId.make("wait"),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input",
+      status: "resolved",
+      responseCapability: { type: "message" },
+      createdAt: now,
+      resolvedAt: now,
+    },
+  });
+
+  it("alerts once on a background wait for input", () => {
+    const at = DateTime.formatIso(now);
+    const thread = shell({
+      pendingBackgroundTasks: [
+        { taskId: "login", kind: "background_task", needsUserAction: true, needsUserActionAt: at },
+      ],
+    });
+    const alert = alertFor(waitEvent(), thread);
+    assert.equal(alert?.phase, "waiting_for_input");
+    assert.include(alert?.alert_id, `background:login@${at}`);
+    assert.isNull(
+      alertFor(waitEvent(), thread, {
+        previous: { phase: "waiting_for_input", requestId: `background:login@${at}` },
+      }),
+    );
+  });
+
+  it("ignores an auth refresh request when a background wait needs input", () => {
+    const at = DateTime.formatIso(now);
+    const thread = shell({
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("refresh"),
+        kind: "auth_refresh",
+        createdAt: now,
+      },
+      pendingBackgroundTasks: [
+        { taskId: "login", kind: "background_task", needsUserAction: true, needsUserActionAt: at },
+      ],
+    });
+    const alert = alertFor(waitEvent(), thread);
+    assert.equal(alert?.phase, "waiting_for_input");
+    assert.include(alert?.alert_id, `background:login@${at}`);
+  });
+
+  it("alerts on a subagent request through its parent", () => {
+    const pendingSubagentRequest = {
+      requestId: "child-request",
+      updatedAt: now,
+      waitsForInput: false,
+    };
+    const alert = alertFor(waitEvent(), shell(), { pendingSubagentRequest });
+    assert.equal(alert?.phase, "waiting_for_approval");
+    assert.include(alert?.alert_id, "child-request");
+    assert.isNull(
+      alertFor(waitEvent(), shell(), {
+        pendingSubagentRequest,
+        previous: { phase: "waiting_for_approval", requestId: "child-request" },
+      }),
+    );
+  });
+
+  it("drops a completion inside a snooze", () => {
+    const completed = shell({
+      status: "completed",
+      latestRunId: RunId.make("snoozed"),
+      latestRunCompletedAt: now,
+    });
+    const input = {
+      environmentId,
+      project: { title: "Project" },
+      pendingSubagentRequest: null,
+      includeSettledCompletion: false,
+    };
+    assert.equal(unifiedPushActivityState({ ...input, thread: completed })?.phase, "completed");
+    assert.isNull(
+      unifiedPushActivityState({
+        ...input,
+        thread: { ...completed, snoozedUntil: DateTime.add(now, { hours: 1 }) },
+      }),
+    );
+  });
+});
 
 const PublishPayload = Schema.Struct({ state: Schema.NullOr(RelayAgentActivityState) });
 const decodePublishPayload = Schema.decodeUnknownSync(Schema.fromJsonString(PublishPayload));

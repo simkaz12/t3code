@@ -21,6 +21,7 @@ import {
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { beforeUnifiedPushEnvironmentDisconnect } from "../agent-awareness/unifiedPushRuntime";
 import { relayManagedEnvironmentIds } from "./environmentSections";
 
 export interface RelayEnvironmentView {
@@ -89,9 +90,15 @@ export function useConnectionController() {
       }),
     );
   const removeEnvironment = (environmentId: EnvironmentId) =>
-    removeEnvironmentMutation(environmentId);
+    beforeUnifiedPushEnvironmentDisconnect(environmentId, "remove", () =>
+      removeEnvironmentMutation(environmentId),
+    );
   const setEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
-    setEnvironmentEnabledMutation({ environmentId, enabled });
+    enabled
+      ? setEnvironmentEnabledMutation({ environmentId, enabled })
+      : beforeUnifiedPushEnvironmentDisconnect(environmentId, "disable", () =>
+          setEnvironmentEnabledMutation({ environmentId, enabled }),
+        );
   const setEnvironmentPinned = (environmentId: EnvironmentId, pinned: boolean) =>
     setEnvironmentPinnedMutation({ environmentId, pinned });
   const updateEnvironment = (

@@ -69,10 +69,23 @@ export function subagentUserWait(
   ) {
     return { id: request.id, waitsForInput: request.kind === "user_input" };
   }
-  // The newest mark wins, ties by task id, so roster order never changes the wait. The mark time
-  // is in the id so a re-mark alerts again; undated marks keep their older id.
+  const background = backgroundUserWait(thread.pendingBackgroundTasks ?? []);
+  return background === null ? null : { id: background.id, waitsForInput: true };
+}
+
+/**
+ * The newest mark wins, ties by task id, so roster order never changes the wait. The mark time
+ * is in the id so a re-mark alerts again; undated marks keep their older id.
+ */
+export function backgroundUserWait(
+  tasks: ReadonlyArray<{
+    readonly taskId: string;
+    readonly needsUserAction?: boolean | undefined;
+    readonly needsUserActionAt?: string | null | undefined;
+  }>,
+): { readonly id: string; readonly waitsForInput: true; readonly at: string } | null {
   let task: { readonly taskId: string; readonly at: string } | null = null;
-  for (const candidate of thread.pendingBackgroundTasks ?? []) {
+  for (const candidate of tasks) {
     if (candidate.needsUserAction !== true) continue;
     const at = candidate.needsUserActionAt ?? "";
     if (task === null || at > task.at || (at === task.at && candidate.taskId > task.taskId)) {
@@ -83,6 +96,7 @@ export function subagentUserWait(
   return {
     id: task.at === "" ? `background:${task.taskId}` : `background:${task.taskId}@${task.at}`,
     waitsForInput: true,
+    at: task.at,
   };
 }
 
