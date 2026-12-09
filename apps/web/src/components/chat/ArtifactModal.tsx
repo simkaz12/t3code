@@ -19,6 +19,7 @@ import {
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useProject, useQuietThreadShell, useThreadCheckpointSummaries } from "~/state/entities";
 import { formatWorkspaceRelativePath } from "~/filePathDisplay";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -124,8 +125,12 @@ function artifactTitle(target: ResolvedArtifactTarget, cwd: string | null): stri
     : formatWorkspaceRelativePath(target.path, cwd ?? undefined);
 }
 
-function isTypingKeyOrigin(origin: EventTarget | undefined): boolean {
-  if (!(origin instanceof Element)) return false;
+function isFocusableElement(element: Element | null): element is Element & HTMLOrSVGElement {
+  return element !== null && "focus" in element && typeof element.focus === "function";
+}
+
+function isTypingKeyOrigin(origin: EventTarget | null | undefined): boolean {
+  if (origin === undefined || !isElementOfAnyWindow(origin)) return false;
   if (origin.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) {
     return true;
   }
@@ -148,7 +153,9 @@ function findScrollContainer(popup: HTMLElement): HTMLElement | null {
 function scrollViewer(container: HTMLElement, hit: ViewerKeyResult): void {
   const direction = hit.dir ?? 1;
   const lineHeight =
-    Number.parseFloat(getComputedStyle(container).lineHeight) || FALLBACK_LINE_HEIGHT_PX;
+    Number.parseFloat(
+      container.ownerDocument.defaultView?.getComputedStyle(container).lineHeight ?? "",
+    ) || FALLBACK_LINE_HEIGHT_PX;
 
   switch (hit.action) {
     case "scrollLine":
@@ -252,17 +259,19 @@ function ArtifactModal(props: {
     lastKeyAt: 0,
   });
 
-  const openerRef = useRef<Element | null>(null);
+  const ownerWindow = useOwnerWindow();
+  const openerRef = useRef<(Element & HTMLOrSVGElement) | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers the focused DOM element on open and restores focus to it on unmount
   useEffect(() => {
-    openerRef.current = document.activeElement;
+    const active = ownerWindow.document.activeElement;
+    openerRef.current = isFocusableElement(active) ? active : null;
     return () => {
       const opener = openerRef.current;
-      if (opener instanceof HTMLElement && opener.isConnected) {
+      if (opener?.isConnected) {
         opener.focus({ preventScroll: true });
       }
     };
-  }, []);
+  }, [ownerWindow]);
 
   const title = target ? artifactTitle(target, cwd) : gt`Changes`;
   const toggleFullFile = () => updateArtifactModal({ view: view === "diff" ? "file" : "diff" });
@@ -284,7 +293,7 @@ function ArtifactModal(props: {
       hasCodeView: view === "diff",
       fileListFocused:
         turnSummary !== undefined &&
-        event.target instanceof Element &&
+        isElementOfAnyWindow(event.target) &&
         event.target.closest(TURN_FILE_LIST_SELECTOR) !== null,
     });
     if (!hit) {

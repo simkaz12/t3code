@@ -43,7 +43,7 @@ export function ArtifactTurnFileList(props: {
 
             handledPath.current = file.path;
             element.scrollIntoView({ block: "nearest" });
-            const active = document.activeElement;
+            const active = element.ownerDocument.activeElement;
             if (active !== element && active?.closest("[data-turn-file-list]")) {
               element.focus({ preventScroll: true });
             }
