@@ -148,6 +148,7 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import * as UnifiedPushSubscriptions from "./notifications/UnifiedPushSubscriptions.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -2019,6 +2020,7 @@ export const layerWsRpc = (
   Layer.effectContext(
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
+      const unifiedPushSubscriptions = yield* UnifiedPushSubscriptions.UnifiedPushSubscriptions;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const intakeContext = yield* Effect.context<
@@ -3224,6 +3226,12 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.serverProbe]: (_input) =>
           Effect.map(DateTime.now, (now) => ({ serverTime: DateTime.formatIso(now) })),
+        [WS_METHODS.unifiedPushGetCapability]: () =>
+          Effect.succeed({ origin: unifiedPushSubscriptions.origin }),
+        [WS_METHODS.unifiedPushUpsertSubscription]: (input) =>
+          unifiedPushSubscriptions.upsert(currentSessionId, input),
+        [WS_METHODS.unifiedPushRemoveSubscription]: () =>
+          unifiedPushSubscriptions.remove(currentSessionId),
         [WS_METHODS.serverGetConfig]: (_input) =>
           loadServerConfig({
             usageLimitsCommand: false,

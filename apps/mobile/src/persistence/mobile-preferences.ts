@@ -120,6 +120,7 @@ const isThreadListFilters = Schema.is(ThreadListFilters);
 const isPullRequestActivityVisibility = Schema.is(PullRequestActivityVisibility);
 const isWorkspaceSelections = Schema.is(WorkspaceSelections);
 const isPullRequestListPreferences = Schema.is(PullRequestListPreferences);
+const isEnvironmentId = Schema.is(EnvironmentId);
 const ThreadProject = Schema.Struct({
   environmentId: Schema.NonEmptyString,
   projectId: Schema.NonEmptyString,
@@ -138,6 +139,9 @@ export interface Preferences {
   readonly pullRequestActivityVisibility?: PullRequestActivityVisibility;
   readonly pullRequestMergeMethod?: PullRequestMergeMethod;
   readonly liveActivitiesEnabled?: boolean;
+  readonly androidNotificationDelivery?: "connect" | "unified-push";
+  readonly unifiedPushNotificationsEnabled?: boolean;
+  readonly unifiedPushPendingRemovals?: ReadonlyArray<EnvironmentId>;
   readonly themeId?: MobileThemeId;
   readonly lightThemeId?: MobileThemeId;
   readonly darkThemeId?: MobileThemeId;
@@ -250,6 +254,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
     pullRequestMergeMethod?: PullRequestMergeMethod;
     liveActivitiesEnabled?: boolean;
+    androidNotificationDelivery?: Preferences["androidNotificationDelivery"];
+    unifiedPushNotificationsEnabled?: boolean;
+    unifiedPushPendingRemovals?: ReadonlyArray<EnvironmentId>;
     themeId?: MobileThemeId;
     lightThemeId?: MobileThemeId;
     darkThemeId?: MobileThemeId;
@@ -333,6 +340,19 @@ function sanitizePreferences(parsed: Preferences): Preferences {
 
   if (typeof parsed.liveActivitiesEnabled === "boolean") {
     preferences.liveActivitiesEnabled = parsed.liveActivitiesEnabled;
+  }
+  if (
+    parsed.androidNotificationDelivery === "connect" ||
+    parsed.androidNotificationDelivery === "unified-push"
+  ) {
+    preferences.androidNotificationDelivery = parsed.androidNotificationDelivery;
+  }
+  if (typeof parsed.unifiedPushNotificationsEnabled === "boolean") {
+    preferences.unifiedPushNotificationsEnabled = parsed.unifiedPushNotificationsEnabled;
+  }
+  if (Array.isArray(parsed.unifiedPushPendingRemovals)) {
+    preferences.unifiedPushPendingRemovals =
+      parsed.unifiedPushPendingRemovals.filter(isEnvironmentId);
   }
   if (
     typeof parsed.themeId === "string" &&

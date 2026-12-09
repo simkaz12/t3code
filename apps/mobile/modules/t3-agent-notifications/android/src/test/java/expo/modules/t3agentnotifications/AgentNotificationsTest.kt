@@ -14,16 +14,22 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.unifiedpush.android.connector.FailedReason
+import org.unifiedpush.android.connector.data.PublicKeySet
+import org.unifiedpush.android.connector.data.PushEndpoint
+import org.unifiedpush.android.connector.data.PushMessage
 
 abstract class AgentNotificationsFixture {
   protected lateinit var context: Application
@@ -659,6 +665,257 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     shadowOf(manager).setNotificationsEnabled(true)
     AgentNotifications.receive(context, message)
     assertEquals(2, manager.activeNotifications.size)
+  }
+
+  @Test
+  fun firebaseAutoInitChangesAreSafeWithoutAConfiguredDefaultApp() {
+    assertFalse(AgentNotifications.setFirebaseMessagingAutoInitEnabled(context, false))
+    assertFalse(AgentNotifications.setFirebaseMessagingAutoInitEnabled(context, true))
+  }
+
+  private fun directMessage(
+    id: String = "direct-1",
+    environmentId: String = "environment",
+    threadId: String = "thread",
+    now: Long = System.currentTimeMillis()
+  ) = JSONObject().apply {
+    put("version", 1)
+    put("source", "unified-push")
+    put("environmentId", environmentId)
+    put("threadId", threadId)
+    put("phase", "completed")
+    put("alert_id", id)
+    put("alert_title", "Direct alert")
+    put("alert_body", "Done: Test project")
+    put("emittedAt", now)
+    put("expiresAt", now + 5 * 60 * 1000L)
+  }
+
+  private fun directInstance(environmentId: String = "environment"): String {
+    val instance = UnifiedPushNotifications.beginRegistration(context, environmentId, "t3code-dev")
+    UnifiedPushNotifications.acceptEndpoint(
+      context,
+      instance,
+      PushEndpoint(
+        "http://ntfy.test/up-test?capability=1",
+        PublicKeySet("public-key", "auth"),
+        false
+      )
+    )
+    return instance
+  }
+
+  private fun receiver(): UnifiedPushReceiver =
+    Robolectric.buildService(UnifiedPushReceiver::class.java).create().get()
+
+  private fun UnifiedPushReceiver.deliver(
+    instance: String,
+    payload: JSONObject,
+    decrypted: Boolean = true
+  ) {
+    onMessage(PushMessage(payload.toString().toByteArray(Charsets.UTF_8), decrypted), instance)
+  }
+
+  @Test
+  fun directAlertsRequireADecryptedFreshPayloadForTheRegisteredEnvironment() {
+    val instance = directInstance()
+    val receiver = receiver()
+    val now = System.currentTimeMillis()
+    receiver.deliver(instance, directMessage(), decrypted = false)
+    receiver.deliver(instance, directMessage(environmentId = "another-environment"))
+    receiver.deliver("unknown-instance", directMessage())
+    receiver.deliver(instance, directMessage().put("phase", "running"))
+    receiver.deliver(instance, directMessage().put("version", "1"))
+    receiver.deliver(instance, directMessage().put("source", "relay"))
+    receiver.deliver(instance, directMessage().put("expiresAt", now - 1))
+    receiver.deliver(
+      instance,
+      directMessage(now = now - 11 * 60 * 1000L).put(
+        "expiresAt",
+        now + 1_000
+      )
+    )
+    receiver.deliver(instance, directMessage(now = now + 11 * 60 * 1000L))
+    receiver.onMessage(PushMessage("{".toByteArray(), true), instance)
+    assertTrue(manager.activeNotifications.isEmpty())
+
+    receiver.deliver(instance, directMessage())
+    val notification = manager.activeNotifications.single().notification
+    assertEquals("Direct alert", notification.extras.getString(Notification.EXTRA_TITLE))
+  }
+
+  @Test
+  fun aLateUnexpiredDirectAlertDoesNotReplaceANewerCompletion() {
+    val instance = directInstance()
+    val receiver = receiver()
+    val now = System.currentTimeMillis()
+    receiver.deliver(instance, directMessage(id = "completion", now = now))
+    receiver.deliver(
+      instance,
+      directMessage(id = "late-input", now = now - 60_000L)
+        .put("phase", "waiting_for_input")
+        .put("alert_title", "Late input")
+        .put("expiresAt", now + 5 * 60 * 1000L)
+    )
+    val notification = manager.activeNotifications.single().notification
+    assertEquals("Direct alert", notification.extras.getString(Notification.EXTRA_TITLE))
+  }
+
+  @Test
+  fun directTapsUseTheBoundEnvironmentAndPreserveEncodedThreadIds() {
+    val instance = directInstance("remote:environment")
+    val receiver = receiver()
+    receiver.deliver(
+      instance,
+      directMessage(environmentId = "remote:environment", threadId = "thread/#?")
+    )
+    val notification = manager.activeNotifications.single().notification
+    assertEquals(
+      "t3code-dev://threads/remote%3Aenvironment/thread%2F%23%3F",
+      shadowOf(notification.contentIntent).savedIntent.dataString
+    )
+  }
+
+  @Test
+  fun directAlertsUseVisibilityPermissionAndRetrySafeguards() {
+    val instance = directInstance()
+    val receiver = receiver()
+    lifecycle.currentState = Lifecycle.State.RESUMED
+    receiver.deliver(instance, directMessage(id = "seen-on-screen"))
+    lifecycle.currentState = Lifecycle.State.CREATED
+    receiver.deliver(instance, directMessage(id = "seen-on-screen"))
+    shadowOf(manager).setNotificationsEnabled(false)
+    receiver.deliver(instance, directMessage())
+    assertTrue(manager.activeNotifications.isEmpty())
+
+    shadowOf(manager).setNotificationsEnabled(true)
+    receiver.deliver(instance, directMessage())
+    receiver.deliver(instance, directMessage().put("alert_title", "Duplicate"))
+    val notification = manager.activeNotifications.single().notification
+    assertEquals("Direct alert", notification.extras.getString(Notification.EXTRA_TITLE))
+  }
+
+  @Test
+  fun directRegistrationRemovalIsIndependentOfCloudClearAndRejectsLateCallbacks() {
+    val instance = directInstance()
+    val anotherInstance = directInstance("another-environment")
+    val receiver = receiver()
+    receiver.deliver(instance, directMessage())
+    receiver.deliver(
+      anotherInstance,
+      directMessage(id = "direct-2", environmentId = "another-environment")
+    )
+    AgentNotifications.receive(context, update("cloud", false))
+    AgentNotifications.clear(context)
+    assertEquals(2, manager.activeNotifications.size)
+    assertEquals(
+      "http://ntfy.test/up-test?capability=1",
+      UnifiedPushNotifications.registration(context, "environment")?.get("endpoint")
+    )
+
+    UnifiedPushNotifications.unregister(context, "environment")
+    val updatedInstance = directInstance()
+    receiver.deliver(instance, directMessage(id = "late"))
+    receiver.onUnregistered(instance)
+    assertEquals(1, manager.activeNotifications.size)
+    assertEquals(
+      "registered",
+      UnifiedPushNotifications.registration(context, "environment")?.get("state")
+    )
+    receiver.deliver(updatedInstance, directMessage(id = "new"))
+    receiver.onUnregistered(updatedInstance)
+    UnifiedPushNotifications.acceptEndpoint(
+      context,
+      updatedInstance,
+      PushEndpoint("http://ntfy.test/up-old", PublicKeySet("old-key", "old-auth"), false)
+    )
+    assertEquals(1, manager.activeNotifications.size)
+    assertEquals(
+      "unregistered",
+      UnifiedPushNotifications.registration(context, "environment")?.get("state")
+    )
+    assertEquals(
+      null,
+      UnifiedPushNotifications.registration(context, "environment")?.get("endpoint")
+    )
+  }
+
+  @Test
+  fun directRegistrationKeepsPendingFailuresAndEndpointRotationInDurableState() {
+    val instance = UnifiedPushNotifications.beginRegistration(context, "environment", "t3code-dev")
+    assertEquals(
+      "pending",
+      UnifiedPushNotifications.registration(context, "environment")?.get("state")
+    )
+    val receiver = receiver()
+    receiver.onRegistrationFailed(FailedReason.NETWORK, instance)
+    assertEquals(
+      "failed",
+      UnifiedPushNotifications.registration(context, "environment")?.get("state")
+    )
+    assertEquals(
+      "NETWORK",
+      UnifiedPushNotifications.registration(context, "environment")?.get("error")
+    )
+    val first = PushEndpoint("http://ntfy.test/up-first", PublicKeySet("key1", "auth1"), false)
+    val replacement =
+      PushEndpoint("http://ntfy.test/up-second", PublicKeySet("key2", "auth2"), false)
+    UnifiedPushNotifications.acceptEndpoint(context, instance, first)
+    receiver.onTempUnavailable(instance)
+    assertEquals(
+      "unavailable",
+      UnifiedPushNotifications.registration(context, "environment")?.get("state")
+    )
+    UnifiedPushNotifications.acceptEndpoint(context, instance, replacement)
+    assertEquals(
+      mapOf(
+        "environmentId" to "environment",
+        "state" to "registered",
+        "endpoint" to replacement.url,
+        "p256dh" to "key2",
+        "auth" to "auth2"
+      ),
+      UnifiedPushNotifications.registrations(context).single()
+    )
+  }
+
+  @Test
+  fun directRegistrationRequiresAnExplicitInstalledDistributor() {
+    val distributor = ComponentName("io.heckel.ntfy", "DistributorReceiver")
+    val packageManager = shadowOf(context.packageManager)
+    packageManager.addOrUpdateReceiver(
+      packageManager.addReceiverIfNotPresent(distributor).apply {
+        exported =
+          true
+      }
+    )
+    packageManager.addIntentFilterForReceiver(
+      distributor,
+      IntentFilter("org.unifiedpush.android.distributor.REGISTER")
+    )
+    assertEquals(
+      listOf("io.heckel.ntfy"),
+      UnifiedPushNotifications.distributors(context).map {
+        it["packageName"]
+      }
+    )
+    assertEquals(null, UnifiedPushNotifications.selectedDistributor(context))
+    assertEquals(
+      "distributor-unavailable",
+      UnifiedPushNotifications.register(context, "environment", "t3code-dev", false)["error"]
+    )
+    assertFalse(UnifiedPushNotifications.selectDistributor(context, "org.missing.distributor"))
+    assertTrue(UnifiedPushNotifications.selectDistributor(context, "io.heckel.ntfy"))
+    assertEquals("io.heckel.ntfy", UnifiedPushNotifications.selectedDistributor(context))
+
+    val instance = directInstance()
+    val receiver = receiver()
+    receiver.deliver(instance, directMessage())
+    assertEquals(1, manager.activeNotifications.size)
+    assertTrue(UnifiedPushNotifications.selectDistributor(context, null))
+    receiver.deliver(instance, directMessage(id = "late"))
+    assertTrue(manager.activeNotifications.isEmpty())
+    assertTrue(UnifiedPushNotifications.registrations(context).isEmpty())
   }
 }
 

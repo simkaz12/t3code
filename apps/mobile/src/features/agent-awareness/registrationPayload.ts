@@ -1,6 +1,7 @@
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 
 import type { Preferences } from "../../persistence/mobile-preferences";
+import { agentAlertPreferences } from "./agentAlertPreferences";
 import { supportsAgentAwarenessPush } from "./capabilities";
 
 // Development builds use sandbox APNs; distribution builds use production APNs.
@@ -49,10 +50,7 @@ export function makeRelayDeviceRegistrationRequest(
     preferences: {
       liveActivitiesEnabled,
       notificationsEnabled: pushAvailable && input.notificationsEnabled,
-      notifyOnApproval: true,
-      notifyOnInput: true,
-      notifyOnCompletion: true,
-      notifyOnFailure: true,
+      ...agentAlertPreferences,
     },
   };
 }

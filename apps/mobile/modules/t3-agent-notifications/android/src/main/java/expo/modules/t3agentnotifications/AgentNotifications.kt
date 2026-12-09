@@ -15,6 +15,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 import java.security.MessageDigest
@@ -44,15 +46,24 @@ class AgentActivityExpiryReceiver : BroadcastReceiver() {
 /** Handles data pushes natively so delivery does not depend on a running JS bridge. */
 object AgentNotifications {
   private const val STORE = "t3-agent-notifications"
+  private const val DIRECT_ALERT_STORE = "t3-unified-push-alerts"
   private const val ACTIVITY_CHANNEL = "agent-activity"
   private const val ALERT_CHANNEL = "agent-alerts"
   private const val ACTIVITY_TAG = "t3-agent-activity"
   private const val ALERT_TAG = "t3-agent-alert"
   private const val ALERT_THREAD_TAG = "$ALERT_TAG-thread:"
+  private const val DIRECT_ALERT_TAG = "t3-unified-push-alert"
   private const val ACTIVITY_ID = 73001
   private const val MAX_MESSAGE_AGE_MS = 10 * 60 * 1000L
   private const val RUNNING_LIFETIME_MS = 2 * 60 * 60 * 1000L
   private const val MAX_LIFETIME_MS = 24 * 60 * 60 * 1000L
+
+  internal fun setFirebaseMessagingAutoInitEnabled(context: Context?, enabled: Boolean): Boolean {
+    val apps = context?.let(FirebaseApp::getApps).orEmpty()
+    if (apps.none { it.name == FirebaseApp.DEFAULT_APP_NAME }) return false
+    FirebaseMessaging.getInstance().isAutoInitEnabled = enabled
+    return true
+  }
 
   @Synchronized
   fun configure(
@@ -143,18 +154,54 @@ object AgentNotifications {
     MessageDigest.getInstance("SHA-256").digest("$userId:$deviceId".toByteArray())
       .joinToString("") { "%02x".format(it) }
 
+  @Synchronized
+  fun receiveUnifiedPush(
+    context: Context,
+    environmentId: String,
+    scheme: String,
+    emittedAt: Long,
+    expiresAt: Long,
+    data: Map<String, String>
+  ) {
+    val now = System.currentTimeMillis()
+    val fresh = emittedAt in now - MAX_MESSAGE_AGE_MS..now + MAX_MESSAGE_AGE_MS &&
+      expiresAt > now && expiresAt > emittedAt
+    if (!fresh || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    channels(context)
+    val prefs = context.getSharedPreferences(DIRECT_ALERT_STORE, Context.MODE_PRIVATE)
+    showAlert(context, prefs, scheme, data, directAlertTag(environmentId))
+  }
+
+  @Synchronized
+  fun clearUnifiedPushAlerts(context: Context, environmentId: String) {
+    val tag = directAlertTag(environmentId)
+    val manager = manager(context)
+    manager.activeNotifications.filter {
+      it.tag == tag ||
+        it.tag?.startsWith("$tag-thread:") == true ||
+        it.tag?.startsWith("$tag-summary:") == true
+    }.forEach { manager.cancel(it.tag, it.id) }
+  }
+
+  private fun directAlertTag(environmentId: String): String {
+    val encodedId = Uri.encode(environmentId)
+    return "$DIRECT_ALERT_TAG:$encodedId"
+  }
+
   private fun showAlert(
     context: Context,
     prefs: SharedPreferences,
     scheme: String,
-    data: Map<String, String>
+    data: Map<String, String>,
+    tag: String = ALERT_TAG
   ): Boolean {
     // Queue retries carry the same alert id. Keep a bounded history even when
     // notification A is retried after notification B has already arrived.
-    val alertId = data["alert_id"]
+    val alertId = data["alert_id"] ?: return false
+    val dedupId = if (tag == ALERT_TAG) alertId else "$tag:$alertId"
     val seen = prefs.getString("seenAlertsOrdered", null)?.split('\n')
       ?: prefs.getStringSet("seenAlerts", emptySet()).orEmpty().toList()
-    if (alertId != null && alertId !in seen) {
+    if (dedupId !in seen) {
       // Consume suppressed alerts so retries cannot resurface them later.
       val resumed = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
         Lifecycle.State.RESUMED
@@ -163,11 +210,11 @@ object AgentNotifications {
       val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
       val current = advanceThreadAlert(prefs, data)
       if (!onScreen && current) {
-        postAlert(context, scheme, data, alertId)
+        postAlert(context, scheme, data, alertId, tag)
       }
       prefs.edit().remove("seenAlerts").putString(
         "seenAlertsOrdered",
-        (seen.takeLast(63) + alertId).joinToString("\n")
+        (seen.takeLast(63) + dedupId).joinToString("\n")
       ).apply()
       // Android drops posts to a blocked channel, so that alert shows nothing.
       return !onScreen && current && (
@@ -183,7 +230,8 @@ object AgentNotifications {
     context: Context,
     scheme: String,
     data: Map<String, String>,
-    alertId: String
+    alertId: String,
+    tag: String = ALERT_TAG
   ) {
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.
@@ -191,9 +239,9 @@ object AgentNotifications {
     val threadGroup = data["alert_group"]?.takeIf { it.isNotBlank() }
     // alert_id is unique per turn; keying on the thread makes its next alert replace this one.
     // The tag carries the whole group, since distinct groups can share a String hash.
-    val tag = threadGroup?.let { "$ALERT_THREAD_TAG$it" } ?: ALERT_TAG
+    val threadTag = threadGroup?.let { "$tag-thread:$it" } ?: tag
     val id = if (threadGroup != null) 0 else alertId.hashCode()
-    val group = threadGroup ?: ALERT_TAG
+    val group = threadGroup ?: tag
     val notification = base(context, ALERT_CHANNEL)
       .setContentTitle(title).setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -203,8 +251,8 @@ object AgentNotifications {
         contentIntent(context, scheme, data["alert_path"], (threadGroup ?: alertId).hashCode()),
       )
       .build()
-    manager(context).notify(tag, id, notification)
-    postGroupSummary(context, scheme, group, data)
+    manager(context).notify(threadTag, id, notification)
+    postGroupSummary(context, scheme, tag, group, data)
   }
 
   // updated_at is when the relay read the thread's current state, so unlike the turn's own
@@ -230,11 +278,12 @@ object AgentNotifications {
   private fun postGroupSummary(
     context: Context,
     scheme: String,
+    tag: String,
     group: String,
     data: Map<String, String>
   ) {
     val children = manager(context).activeNotifications.filter {
-      it.tag == ALERT_TAG && it.notification.group == group
+      it.tag == tag && it.notification.group == group
     }
     if (children.size <= 1) return
     val style = NotificationCompat.InboxStyle()
@@ -251,7 +300,7 @@ object AgentNotifications {
       .setAutoCancel(true)
       .setContentIntent(contentIntent(context, scheme, data["alert_path"], 0))
       .build()
-    manager(context).notify("$ALERT_TAG-summary:$group", 0, summary)
+    manager(context).notify("$tag-summary:$group", 0, summary)
   }
 
   /**

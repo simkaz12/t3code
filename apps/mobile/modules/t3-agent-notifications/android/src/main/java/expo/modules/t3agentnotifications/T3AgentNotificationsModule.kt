@@ -8,8 +8,23 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class T3AgentNotificationsModule : Module() {
+  private val registrationChangeListener: (String) -> Unit = { environmentId ->
+    sendEvent("onUnifiedPushRegistrationChange", mapOf("environmentId" to environmentId))
+  }
+
   override fun definition() = ModuleDefinition {
     Name("T3AgentNotifications")
+    Events("onUnifiedPushRegistrationChange")
+
+    OnStartObserving("onUnifiedPushRegistrationChange") {
+      UnifiedPushNotifications.addListener(registrationChangeListener)
+    }
+
+    OnStopObserving("onUnifiedPushRegistrationChange") {
+      UnifiedPushNotifications.removeListener(registrationChangeListener)
+    }
+
+    OnDestroy { UnifiedPushNotifications.removeListener(registrationChangeListener) }
 
     Function("configure") {
         deviceId: String,
@@ -32,6 +47,45 @@ class T3AgentNotificationsModule : Module() {
 
     Function("setThreadOnScreen") { path: String? ->
       AgentNotifications.setThreadOnScreen(path)
+    }
+
+    Function("setFirebaseMessagingAutoInitEnabled") { enabled: Boolean ->
+      AgentNotifications.setFirebaseMessagingAutoInitEnabled(appContext.reactContext, enabled)
+    }
+
+    Function("getUnifiedPushDistributors") {
+      appContext.reactContext?.let(UnifiedPushNotifications::distributors).orEmpty()
+    }
+
+    Function("getUnifiedPushDistributor") {
+      appContext.reactContext?.let(UnifiedPushNotifications::selectedDistributor)
+    }
+
+    Function("selectUnifiedPushDistributor") { packageName: String? ->
+      appContext.reactContext?.let { UnifiedPushNotifications.selectDistributor(it, packageName) }
+        ?: false
+    }
+
+    Function("getUnifiedPushRegistrations") {
+      appContext.reactContext?.let(UnifiedPushNotifications::registrations).orEmpty()
+    }
+
+    Function("getUnifiedPushRegistration") { environmentId: String ->
+      appContext.reactContext?.let { UnifiedPushNotifications.registration(it, environmentId) }
+    }
+
+    Function("registerUnifiedPushEnvironment") {
+        environmentId: String,
+        scheme: String,
+        retry: Boolean
+      ->
+      appContext.reactContext?.let {
+        UnifiedPushNotifications.register(it, environmentId, scheme, retry)
+      }
+    }
+
+    Function("unregisterUnifiedPushEnvironment") { environmentId: String ->
+      appContext.reactContext?.let { UnifiedPushNotifications.unregister(it, environmentId) }
     }
 
     Function("openLiveUpdateSettings") {

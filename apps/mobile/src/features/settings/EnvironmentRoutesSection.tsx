@@ -12,11 +12,13 @@ import {
   connectionRouteKind,
   connectionRouteLabelText,
   connectionRoutes,
+  hasSavedBearerRoute,
   isLearned,
   isPairedOverConnect,
   isRelayLearnedRoute,
   pendingRouteOrder,
   signsInThroughConnect,
+  routesAfterRemoving,
 } from "@t3tools/client-runtime/connection";
 import { type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -43,6 +45,7 @@ import { cn } from "../../lib/cn";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { beforeUnifiedPushEnvironmentDisconnect } from "../agent-awareness/unifiedPushRuntime";
 import { connectionTone } from "../connection/connectionTone";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
@@ -155,8 +158,26 @@ export function EnvironmentRoutesSection({
         {
           text: gt`Remove`,
           style: "destructive",
-          onPress: () =>
-            void removeRoute({ environmentId, routeId: connectionRouteId(route.target) }),
+          onPress: () => {
+            const routeId = connectionRouteId(route.target);
+            const remove = () => removeRoute({ environmentId, routeId });
+            const remaining = routesAfterRemoving(saved, routeId);
+            const shouldRevoke =
+              (activeRouteId !== null &&
+                Option.isSome(prepared) &&
+                prepared.value.httpAuthorization?._tag === "Bearer" &&
+                !remaining.some(
+                  (candidate) => connectionRouteId(candidate.target) === activeRouteId,
+                )) ||
+              (hasSavedBearerRoute(entry) &&
+                !remaining.some(
+                  (candidate) =>
+                    !isLearned(candidate) && candidate.target._tag === "BearerConnectionTarget",
+                ));
+            void (shouldRevoke
+              ? beforeUnifiedPushEnvironmentDisconnect(environmentId, "remove", remove)
+              : remove());
+          },
         },
       ],
     );
