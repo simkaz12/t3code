@@ -1,5 +1,5 @@
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { useRef } from "react";
 
 import { cn } from "~/lib/utils";
@@ -26,7 +26,7 @@ export function ArtifactTurnFileList(props: {
 
   return (
     <nav
-      aria-label={gt("Changed files")}
+      aria-label={gt`Changed files`}
       data-turn-file-list=""
       className="flex max-h-40 w-full shrink-0 flex-col gap-0.5 overflow-y-auto border-b border-border/60 p-1.5 sm:max-h-none sm:w-72 sm:border-r sm:border-b-0"
     >
@@ -66,7 +66,13 @@ export function ArtifactTurnFileList(props: {
       ))}
       {hiddenCount > 0 ? (
         <div className="px-2 py-1 font-mono text-xs text-muted-foreground">
-          {gt("+{count} more files", { count: hiddenCount })}
+          {gt`${plural(
+            { count: hiddenCount },
+            {
+              one: part`+${{ count: hiddenCount }} more file`,
+              other: part`+${{ count: hiddenCount }} more files`,
+            },
+          )}`}
         </div>
       ) : null}
     </nav>

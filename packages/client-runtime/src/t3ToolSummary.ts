@@ -2604,16 +2604,22 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg(
-              "{count, plural, one {Proposed {count} memory} other {Proposed {count} memories}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Proposed ${{ count }} memory`,
+                other: part`Proposed ${{ count }} memories`,
+              },
+            )}`,
           )
         : resolve(
-            msg(
-              "{count, plural, one {Tried to propose {count} memory} other {Tried to propose {count} memories}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Tried to propose ${{ count }} memory`,
+                other: part`Tried to propose ${{ count }} memories`,
+              },
+            )}`,
           );
       break;
     }
@@ -2621,16 +2627,22 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg(
-              "{count, plural, one {Searched memory {count} time} other {Searched memory {count} times}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Searched memory ${{ count }} time`,
+                other: part`Searched memory ${{ count }} times`,
+              },
+            )}`,
           )
         : resolve(
-            msg(
-              "{count, plural, one {Tried to search memory {count} time} other {Tried to search memory {count} times}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Tried to search memory ${{ count }} time`,
+                other: part`Tried to search memory ${{ count }} times`,
+              },
+            )}`,
           );
       break;
     }
@@ -2638,16 +2650,22 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg(
-              "{count, plural, one {Read {count} memory} other {Read {count} memories}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Read ${{ count }} memory`,
+                other: part`Read ${{ count }} memories`,
+              },
+            )}`,
           )
         : resolve(
-            msg(
-              "{count, plural, one {Tried to read {count} memory} other {Tried to read {count} memories}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Tried to read ${{ count }} memory`,
+                other: part`Tried to read ${{ count }} memories`,
+              },
+            )}`,
           );
       break;
     }
@@ -2655,16 +2673,22 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg(
-              "{count, plural, one {Took {count} defect} other {Took {count} defects}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Took ${{ count }} defect`,
+                other: part`Took ${{ count }} defects`,
+              },
+            )}`,
           )
         : resolve(
-            msg(
-              "{count, plural, one {Tried to take {count} defect} other {Tried to take {count} defects}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Tried to take ${{ count }} defect`,
+                other: part`Tried to take ${{ count }} defects`,
+              },
+            )}`,
           );
       break;
     }
@@ -2672,16 +2696,22 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg(
-              "{count, plural, one {Released {count} defect} other {Released {count} defects}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Released ${{ count }} defect`,
+                other: part`Released ${{ count }} defects`,
+              },
+            )}`,
           )
         : resolve(
-            msg(
-              "{count, plural, one {Tried to release {count} defect} other {Tried to release {count} defects}}",
+            msg`${plural(
               { count },
-            ),
+              {
+                one: part`Tried to release ${{ count }} defect`,
+                other: part`Tried to release ${{ count }} defects`,
+              },
+            )}`,
           );
       break;
     }

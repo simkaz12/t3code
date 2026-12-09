@@ -422,11 +422,11 @@ export function AppearanceSettingsPanel() {
         {isCityTheme ? (
           <SettingsRow
             {...searchableSetting("city-background")}
-            description="Pattern drawn behind the sidebar and chat."
+            description={gt`Pattern drawn behind the sidebar and chat.`}
             resetAction={
               cityBackgroundId !== DEFAULT_CITY_BACKGROUND_ID ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset background to default")}
+                  ariaLabel={gt`Reset background to default`}
                   onClick={() => setCityBackgroundId(DEFAULT_CITY_BACKGROUND_ID)}
                 />
               ) : null
@@ -438,7 +438,7 @@ export function AppearanceSettingsPanel() {
                   if (typeof value === "string") setCityBackgroundId(findCityBackground(value).id);
                 }}
               >
-                <SelectTrigger size="sm" className="w-full sm:w-52" aria-label="Background">
+                <SelectTrigger size="sm" className="w-full sm:w-52" aria-label={gt`Background`}>
                   <SelectValue>{findCityBackground(cityBackgroundId).label}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>

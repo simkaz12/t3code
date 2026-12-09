@@ -140,24 +140,6 @@ export function TextAppearanceSection() {
         selected={monoFontId}
         onSelect={setMonoFontId}
       />
-      <FontMenuRow
-        disabled={!isReady}
-        icon="textformat"
-        label={gt("Font", { $context: "settings row for the app typeface" })}
-        choices={FONT_CHOICES}
-        selected={fontId}
-        onSelect={setFontId}
-      />
-      <FontMenuRow
-        disabled={!isReady}
-        icon="chevron.left.forwardslash.chevron.right"
-        label={gt("Monospace font", {
-          $context: "settings row for the typeface of code, diffs, and the terminal",
-        })}
-        choices={MONO_FONT_CHOICES}
-        selected={monoFontId}
-        onSelect={setMonoFontId}
-      />
       <SettingsSwitchRow
         disabled={!isReady}
         icon="plusminus"
