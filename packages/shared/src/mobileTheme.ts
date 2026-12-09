@@ -15,8 +15,8 @@ import {
   type ThemePreviewColors,
 } from "@t3tools/shared/themePreview";
 
-import { CITY_THEME_COLORS } from "./mobileCityTheme";
-export { CITY_THEME_COLORS, CITY_TERMINAL_ANSI } from "./mobileCityTheme";
+import { CITY_THEME_COLORS } from "./mobileCityTheme.ts";
+export { CITY_THEME_COLORS, CITY_TERMINAL_ANSI } from "./mobileCityTheme.ts";
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
 export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you", "city"] as const;

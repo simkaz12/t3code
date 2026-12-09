@@ -1,4 +1,4 @@
-import type { ThemeColors } from "./themePalettes";
+import type { ThemeColors } from "./themePalettes.ts";
 
 export const CITY_THEME_COLORS: ThemeColors = {
   canvas: "#181a1f",
