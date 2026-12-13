@@ -15,6 +15,7 @@
   ],
   "type": "module",
   "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
     "dev": "node scripts/dev.ts",
     "dev:built": "vp run dev",
     "build:bundle": "vp pack",

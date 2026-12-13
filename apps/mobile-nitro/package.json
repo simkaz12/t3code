@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
     "start": "node scripts/preview-stream.ts && nitro-ui start",
     "ios": "nitro-ui ios",
     "android": "nitro-ui android",
