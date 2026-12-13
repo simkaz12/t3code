@@ -14523,16 +14523,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.equal(terminal.status, "completed");
           assert.lengthOf(harness.terminalEvents(), 1);
           assert.include(completedUsage(harness), { inputTokens: 7, outputTokens: 9 });
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
 
@@ -14554,16 +14545,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           const terminal = yield* Queue.take(harness.terminalReceipts);
           assert.equal(terminal.status, "completed");
           assert.lengthOf(harness.terminalEvents(), 1);
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
 
@@ -14602,16 +14584,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.equal(terminal.status, "completed");
           assert.lengthOf(harness.terminalEvents(), 1);
           assert.include(completedUsage(harness), { inputTokens: 603, outputTokens: 46 });
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
 
@@ -14647,16 +14620,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.equal(terminal.status, "completed");
           assert.lengthOf(harness.terminalEvents(), 1);
           assert.include(completedUsage(harness), { inputTokens: 603, outputTokens: 46 });
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
 
@@ -14677,16 +14641,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
           const terminal = yield* Queue.take(harness.terminalReceipts);
           assert.equal(terminal.status, "failed");
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
 
@@ -14727,16 +14682,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
           const terminal = yield* Queue.take(harness.terminalReceipts);
           assert.equal(terminal.status, "completed");
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              IdAllocator.layer,
-              McpProviderSessions.layer,
-              NodeServices.layer,
-              NodeCrypto.layer,
-            ),
-          ),
-        ),
+        }).pipe(Effect.provide(layerAdapterTest)),
       ),
     );
   });
