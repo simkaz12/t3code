@@ -17,7 +17,9 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { migrationManifest, runMigrations, skippedV2Migrations } from "./Migrations.ts";
+import UnifiedPushSubscriptions from "./Migrations/136_UnifiedPushSubscriptions.ts";
+import { reconciledForkHistory } from "./reconcileForkMigrationIds.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
@@ -38,7 +40,89 @@ const v2TableCount = Effect.gen(function* () {
   return rows.length;
 });
 
+const subscriptionRows = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql`SELECT * FROM unified_push_subscriptions ORDER BY session_id`;
+});
+
+const seedForkHistory = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* runMigrations({ toMigrationInclusive: 133 });
+  yield* UnifiedPushSubscriptions;
+  yield* sql`
+    INSERT INTO effect_sql_migrations (migration_id, name)
+    VALUES (134, 'UnifiedPushSubscriptions')
+  `;
+  yield* sql`
+    INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
+    VALUES (
+      'session-1', 'mobile', '[]', 'bearer-access-token',
+      '2026-12-01T00:00:00.000Z', '2027-12-01T00:00:00.000Z'
+    )
+  `;
+  yield* sql`
+    INSERT INTO unified_push_subscriptions (
+      session_id, revision, endpoint, p256dh, auth, preferences, registered_at
+    )
+    VALUES ('session-1', 'r1', 'https://push.example/1', 'key', 'secret', '{}', 1)
+  `;
+});
+
 describe("runMigrations", () => {
+  it.effect("moves the fork's 134 to 136 without losing its subscriptions", () =>
+    Effect.gen(function* () {
+      yield* seedForkHistory;
+      const subscriptions = yield* subscriptionRows;
+      assert.strictEqual(subscriptions.length, 1);
+      // What the service preflight checks before this database is upgraded.
+      const preflightView = reconciledForkHistory(
+        (yield* history).map(([id, name]) => ({ id, name })),
+      );
+      assert.deepStrictEqual(skippedV2Migrations(preflightView), []);
+      const upgrade = migrationManifest.filter(([id]) => id >= 134);
+
+      assert.deepStrictEqual(yield* runMigrations(), upgrade);
+
+      assert.deepStrictEqual(yield* history, [
+        ...preflightView.map((row) => [row.id, row.name] as const),
+        ...upgrade,
+      ]);
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(yield* subscriptionRows, subscriptions);
+
+      assert.deepStrictEqual(yield* runMigrations(), []);
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(yield* subscriptionRows, subscriptions);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("keeps upstream's recorded 134 when upgrading past it", () =>
+    Effect.gen(function* () {
+      yield* runMigrations({ toMigrationInclusive: 134 });
+
+      yield* runMigrations();
+
+      assert.deepStrictEqual(yield* history, migrationManifest);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("keeps a 134 recorded under any other name", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 133 });
+      yield* sql`
+        INSERT INTO effect_sql_migrations (migration_id, name) VALUES (134, 'OtherMigration')
+      `;
+      const before = yield* history;
+
+      const exit = yield* Effect.exit(runMigrations());
+
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(String(exit), "134_RefreshLinkLabelSearchText (recorded: OtherMigration)");
+      assert.deepStrictEqual(yield* history, before);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
