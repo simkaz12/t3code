@@ -416,7 +416,7 @@ function MiniPlayerShell({
     }
 
     setClosing(true);
-    window.setTimeout(() => {
+    view.setTimeout(() => {
       const { byThreadKey } = usePreviewMiniPlayerStore.getState();
       const current = selectThreadPreviewMiniPlayer(byThreadKey, threadRef);
       if (current && previewMiniPlayerSourceKey(current.source) === sourceKey) {
