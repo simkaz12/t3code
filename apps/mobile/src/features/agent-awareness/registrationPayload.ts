@@ -51,6 +51,7 @@ export function makeRelayDeviceRegistrationRequest(
       liveActivitiesEnabled,
       notificationsEnabled: pushAvailable && input.notificationsEnabled,
       ...agentAlertPreferences,
+      notifyOnCompletion: input.preferences.notificationsOnlyWhenNeeded !== true,
     },
   };
 }

@@ -29,6 +29,7 @@ import { Dialog, DialogClose, DialogPopup, DialogTitle } from "~/components/ui/d
 import { toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { observeResize } from "~/lib/observeResize";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useThreadPreviewState } from "~/previewStateStore";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
 
@@ -82,6 +83,7 @@ function PreviewExpandedDialog(props: {
     useServerPictureInPictureKey() === serverPictureInPictureKey(threadRef.threadId, tabId);
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const ownerWindow = useOwnerWindow();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [floatedSource] = useState(() => ({
@@ -101,14 +103,15 @@ function PreviewExpandedDialog(props: {
     () => () => {
       const { byThreadKey } = usePreviewExpandedStore.getState();
       if (selectThreadPreviewExpandedTabId(byThreadKey, threadRef) !== null) return;
-      requestAnimationFrame(() => {
-        if (document.activeElement && document.activeElement !== document.body) return;
-        document.querySelector<HTMLElement>(MINI_PLAYER_PRIMARY_SELECTOR)?.focus({
+      ownerWindow.requestAnimationFrame(() => {
+        const { activeElement, body } = ownerWindow.document;
+        if (activeElement && activeElement !== body) return;
+        ownerWindow.document.querySelector<HTMLElement>(MINI_PLAYER_PRIMARY_SELECTOR)?.focus({
           preventScroll: true,
         });
       });
     },
-    [threadRef],
+    [ownerWindow, threadRef],
   );
 
   const shrink = () => usePreviewExpandedStore.getState().collapse(threadRef);
@@ -239,7 +242,7 @@ function PreviewExpandedDialog(props: {
                   Reconnecting preview…
                 </div>
               ) : null}
-              {desktopOverlay && !recordingTabIds.has(runtimeTabId) ? (
+              {ownerWindow === window && desktopOverlay && !recordingTabIds.has(runtimeTabId) ? (
                 <SlotAgentCursorLayer
                   anchorRef={bodyRef}
                   layoutVersion={layoutVersion}

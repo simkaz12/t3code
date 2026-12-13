@@ -1,10 +1,11 @@
 {
   "name": "@t3tools/desktop",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "type": "module",
   "main": "dist-electron/boot.cjs",
   "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
     "ensure:electron": "node scripts/ensure-electron-runtime.mjs",
     "start": "node scripts/start-electron.mjs",
     "test": "vp test run --passWithNoTests",

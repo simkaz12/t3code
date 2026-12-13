@@ -98,6 +98,32 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
           .status,
       ).toBe("ready");
 
+      const fork = path.join(path.dirname(databasePath), "fork.sqlite");
+      const forkDb = new NodeSqlite.DatabaseSync(fork);
+      forkDb.exec(
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
+      );
+      const insertFork = forkDb.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
+      for (const [id, name] of migrationManifest.filter(([id]) => id < 134)) {
+        insertFork.run(id, name);
+      }
+      insertFork.run(134, "UnifiedPushSubscriptions");
+      const forkHistory = () =>
+        forkDb.prepare("SELECT * FROM effect_sql_migrations ORDER BY migration_id").all();
+      const forkBefore = forkHistory();
+      const forkPreflight = () =>
+        runServicePreflight({ databasePath: fork, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+      expect(forkPreflight().status).toBe("ready");
+      expect(forkHistory()).toEqual(forkBefore);
+
+      forkDb
+        .prepare("UPDATE effect_sql_migrations SET name = ? WHERE migration_id = ?")
+        .run("OtherMigration", 134);
+      const other = forkPreflight();
+      forkDb.close();
+      expect(other.status).toBe("blocked");
+      expect(other.status === "blocked" ? other.reason : "").toContain("OtherMigration");
+
       const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
       insert.run(newerId, "FromNightly");
       db.close();

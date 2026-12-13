@@ -42,15 +42,15 @@ export function usePreviewPanelInlineSize(
   });
   const observeRow = (host: HTMLElement) => {
     const row = container ?? (enabled ? host.parentElement : null) ?? null;
+    // The panel's own window: a thread pop-out has its own width.
+    const view = host.ownerDocument.defaultView ?? window;
     // Ref callbacks run before paint, so the width is clamped without an over-wide
     // flash on mount. Only the derived cap is stored: the row resizes every frame
     // of a sidebar drag, but an unchanged cap skips re-rendering the owner.
     const measure = () => {
-      const maxWidth = getPreviewPanelMaxWidth(window.innerWidth, row?.clientWidth);
+      const maxWidth = getPreviewPanelMaxWidth(view.innerWidth, row?.clientWidth);
       const fractionWidth =
-        widthFraction === undefined
-          ? null
-          : (row?.clientWidth ?? window.innerWidth) * widthFraction;
+        widthFraction === undefined ? null : (row?.clientWidth ?? view.innerWidth) * widthFraction;
       setMeasured((previous) =>
         previous.maxWidth === maxWidth && previous.fractionWidth === fractionWidth
           ? previous
@@ -66,10 +66,10 @@ export function usePreviewPanelInlineSize(
         measure();
       });
     };
-    window.addEventListener("resize", onResize);
+    view.addEventListener("resize", onResize);
     const stopObserving = row ? observeResize(row, measure) : undefined;
     return () => {
-      window.removeEventListener("resize", onResize);
+      view.removeEventListener("resize", onResize);
       if (frame !== 0) window.cancelAnimationFrame(frame);
       stopObserving?.();
     };
