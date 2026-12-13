@@ -9,6 +9,7 @@ import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
+import { reconcileForkMigrationIds } from "./reconcileForkMigrationIds.ts";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
 
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
@@ -144,7 +145,9 @@ import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
 import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
 import Migration0132 from "./Migrations/132_DropCommandReceiptSequenceIndex.ts";
 import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
-import Migration0134 from "./Migrations/134_UnifiedPushSubscriptions.ts";
+import Migration0134 from "./Migrations/134_RefreshLinkLabelSearchText.ts";
+import Migration0135 from "./Migrations/135_ScheduledTaskGateScript.ts";
+import Migration0136 from "./Migrations/136_UnifiedPushSubscriptions.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -281,7 +284,9 @@ const migrationEntries = [
   [131, "WorkflowRunResultPreviews", Migration0131],
   [132, "DropCommandReceiptSequenceIndex", Migration0132],
   [133, "StripStoredToolOutputImageBytes", Migration0133],
-  [134, "UnifiedPushSubscriptions", Migration0134],
+  [134, "RefreshLinkLabelSearchText", Migration0134],
+  [135, "ScheduledTaskGateScript", Migration0135],
+  [136, "UnifiedPushSubscriptions", Migration0136],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -376,6 +381,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID;
   // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
   const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
+  if (includesV2 && hasPending) yield* reconcileForkMigrationIds();
   if (includesV2) {
     yield* assertV2MigrationsCanRun(toMigrationInclusive);
   }
