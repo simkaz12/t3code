@@ -391,6 +391,24 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
+  it.effect(
+    "keeps Linux builds on node-pty's prebuilt binary instead of a host-glibc rebuild",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* createBuildConfig(
+          "linux",
+          "tar.gz",
+          "1.2.3",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+
+        assert.equal(config.npmRebuild, false);
+      }),
+  );
+
   it.effect("names updatable AppImages without a version and apart per channel", () =>
     Effect.gen(function* () {
       const appImageName = (version: string) =>
