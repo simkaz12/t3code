@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Ref from "effect/Ref";
@@ -17,12 +18,17 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations, skippedV2Migrations } from "./Migrations.ts";
-import UnifiedPushSubscriptions from "./Migrations/136_UnifiedPushSubscriptions.ts";
-import { reconciledForkHistory } from "./reconcileForkMigrationIds.ts";
+import {
+  BUILD_MIGRATION_HEAD,
+  checkDatabaseFile,
+  migrationManifest,
+  runMigrations,
+} from "./Migrations.ts";
+import { ensureUnifiedPushSchema } from "./reconcileForkMigrationIds.ts";
+import * as SqlitePersistence from "./Sqlite.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -45,57 +51,7 @@ const subscriptionRows = Effect.gen(function* () {
   return yield* sql`SELECT * FROM unified_push_subscriptions ORDER BY session_id`;
 });
 
-const seedForkHistory = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  yield* runMigrations({ toMigrationInclusive: 133 });
-  yield* UnifiedPushSubscriptions;
-  yield* sql`
-    INSERT INTO effect_sql_migrations (migration_id, name)
-    VALUES (134, 'UnifiedPushSubscriptions')
-  `;
-  yield* sql`
-    INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
-    VALUES (
-      'session-1', 'mobile', '[]', 'bearer-access-token',
-      '2026-12-01T00:00:00.000Z', '2027-12-01T00:00:00.000Z'
-    )
-  `;
-  yield* sql`
-    INSERT INTO unified_push_subscriptions (
-      session_id, revision, endpoint, p256dh, auth, preferences, registered_at
-    )
-    VALUES ('session-1', 'r1', 'https://push.example/1', 'key', 'secret', '{}', 1)
-  `;
-});
-
 describe("runMigrations", () => {
-  it.effect("moves the fork's 134 to 136 without losing its subscriptions", () =>
-    Effect.gen(function* () {
-      yield* seedForkHistory;
-      const subscriptions = yield* subscriptionRows;
-      assert.strictEqual(subscriptions.length, 1);
-      // What the service preflight checks before this database is upgraded.
-      const preflightView = reconciledForkHistory(
-        (yield* history).map(([id, name]) => ({ id, name })),
-      );
-      assert.deepStrictEqual(skippedV2Migrations(preflightView), []);
-      const upgrade = migrationManifest.filter(([id]) => id >= 134);
-
-      assert.deepStrictEqual(yield* runMigrations(), upgrade);
-
-      assert.deepStrictEqual(yield* history, [
-        ...preflightView.map((row) => [row.id, row.name] as const),
-        ...upgrade,
-      ]);
-      assert.deepStrictEqual(yield* history, migrationManifest);
-      assert.deepStrictEqual(yield* subscriptionRows, subscriptions);
-
-      assert.deepStrictEqual(yield* runMigrations(), []);
-      assert.deepStrictEqual(yield* history, migrationManifest);
-      assert.deepStrictEqual(yield* subscriptionRows, subscriptions);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("keeps upstream's recorded 134 when upgrading past it", () =>
     Effect.gen(function* () {
       yield* runMigrations({ toMigrationInclusive: 134 });
@@ -172,9 +128,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -216,16 +173,19 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
@@ -283,6 +243,194 @@ describe("runMigrations", () => {
       assert.deepStrictEqual(JSON.parse(event!.payload_json), JSON.parse(row!.payload_json));
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
+});
+
+const forkSchemaObjects = ["revoke_unified_push_subscription", "unified_push_subscriptions"];
+
+const recordForkRow = (id: number, name = "UnifiedPushSubscriptions") =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${id}, ${name})`;
+  });
+
+const insertSubscription = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
+    VALUES (
+      'session-1', 'mobile', '[]', 'bearer-access-token',
+      '2026-12-01T00:00:00.000Z', '2027-12-01T00:00:00.000Z'
+    )
+  `;
+  yield* sql`
+    INSERT INTO unified_push_subscriptions (
+      session_id, revision, endpoint, p256dh, auth, preferences, registered_at
+    )
+    VALUES ('session-1', 'r1', 'https://push.example/1', 'key', 'secret', '{}', 1)
+  `;
+});
+
+const forkRow = (id: number) =>
+  Effect.gen(function* () {
+    yield* ensureUnifiedPushSchema();
+    yield* insertSubscription;
+    yield* recordForkRow(id);
+  });
+
+const forkHistories = [
+  { name: "a fresh database", seed: undefined, subscriptions: 0 },
+  {
+    name: "an upstream-only database ending at 135",
+    seed: runMigrations({ toMigrationInclusive: 135 }),
+    subscriptions: 0,
+  },
+  {
+    name: "an upstream-only database at upstream's newest id",
+    seed: runMigrations({ toMigrationInclusive: BUILD_MIGRATION_HEAD }),
+    subscriptions: 0,
+  },
+  {
+    name: "a fork row recorded at 134",
+    seed: runMigrations({ toMigrationInclusive: 133 }).pipe(Effect.andThen(forkRow(134))),
+    subscriptions: 1,
+  },
+  {
+    name: "a fork row recorded at 136 after upstream 134 and 135",
+    seed: runMigrations({ toMigrationInclusive: 135 }).pipe(Effect.andThen(forkRow(136))),
+    subscriptions: 1,
+  },
+];
+
+const refusedForkHistories = [
+  {
+    name: "an unknown name at 134",
+    seed: runMigrations({ toMigrationInclusive: 133 }).pipe(
+      Effect.andThen(recordForkRow(134, "OtherMigration")),
+    ),
+    skipped: "134_RefreshLinkLabelSearchText (recorded: OtherMigration)",
+  },
+  {
+    name: "an unknown name at 136",
+    seed: runMigrations({ toMigrationInclusive: 135 }).pipe(
+      Effect.andThen(recordForkRow(136, "OtherMigration")),
+    ),
+    skipped: "136_DropUnusedNodeAndTurnItemIndexes (recorded: OtherMigration)",
+  },
+  {
+    name: "the fork name at 135",
+    seed: runMigrations({ toMigrationInclusive: 134 }).pipe(
+      Effect.andThen(recordForkRow(135, "UnifiedPushSubscriptions")),
+    ),
+    skipped: "135_ScheduledTaskGateScript (recorded: UnifiedPushSubscriptions)",
+  },
+];
+
+const inspectDatabase = (dbPath: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const objects = yield* sql<{ readonly name: string }>`
+      SELECT name FROM sqlite_master
+      WHERE name IN ('unified_push_subscriptions', 'revoke_unified_push_subscription')
+      ORDER BY name
+    `;
+    return {
+      ledger: yield* history,
+      objects: objects.map((row) => row.name),
+      subscriptions:
+        objects.length === 2 ? yield* subscriptionRows : ([] as ReadonlyArray<unknown>),
+    };
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath, readonly: true })));
+
+const startUp = (dbPath: string) =>
+  Effect.void.pipe(
+    Effect.provide(SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer))),
+  );
+
+const seedDatabase = (dbPath: string, seed: Effect.Effect<unknown, unknown, SqlClient.SqlClient>) =>
+  seed.pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+
+describe("the fork's UnifiedPush schema", () => {
+  for (const { name, seed, subscriptions } of forkHistories) {
+    it.effect(`is created after upstream's migrations on startup from ${name}`, () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dbPath = path.join(
+          yield* fs.makeTempDirectoryScoped({ prefix: "t3-fork-schema-" }),
+          "state.sqlite",
+        );
+        let seeded: Effect.Success<ReturnType<typeof inspectDatabase>> | undefined;
+        if (seed !== undefined) {
+          yield* seedDatabase(dbPath, seed);
+          const bytes = yield* fs.readFile(dbPath);
+          seeded = yield* inspectDatabase(dbPath);
+          yield* checkDatabaseFile(dbPath);
+          assert.deepStrictEqual(yield* fs.readFile(dbPath), bytes);
+        }
+
+        yield* startUp(dbPath);
+
+        const started = yield* inspectDatabase(dbPath);
+        assert.deepStrictEqual(started.ledger, migrationManifest);
+        assert.deepStrictEqual(started.objects, forkSchemaObjects);
+        assert.strictEqual(started.subscriptions.length, subscriptions);
+        if (seeded !== undefined && subscriptions > 0) {
+          assert.deepStrictEqual(started.subscriptions, seeded.subscriptions);
+        }
+
+        yield* startUp(dbPath);
+        assert.deepStrictEqual(yield* inspectDatabase(dbPath), started);
+        yield* checkDatabaseFile(dbPath);
+        assert.deepStrictEqual(
+          yield* runMigrations().pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath }))),
+          [],
+        );
+        assert.deepStrictEqual(yield* inspectDatabase(dbPath), started);
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
+  }
+
+  it.effect("runs the upstream migrations a fork row at 136 had hidden", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 135 });
+      yield* forkRow(136);
+
+      assert.deepStrictEqual(
+        yield* runMigrations(),
+        migrationManifest.filter(([id]) => id >= 136),
+      );
+
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(yield* sql`SELECT session_id FROM unified_push_subscriptions`, [
+        { session_id: "session-1" },
+      ]);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  for (const { name, seed, skipped } of refusedForkHistories) {
+    it.effect(`still refuses ${name}, at startup and in the database file check`, () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dbPath = path.join(
+          yield* fs.makeTempDirectoryScoped({ prefix: "t3-fork-schema-" }),
+          "state.sqlite",
+        );
+        yield* seedDatabase(dbPath, seed);
+        const before = yield* inspectDatabase(dbPath);
+
+        const checked = yield* Effect.exit(checkDatabaseFile(dbPath));
+        const started = yield* Effect.exit(startUp(dbPath));
+
+        assert.isTrue(Exit.isFailure(checked));
+        assert.include(String(checked), skipped);
+        assert.isTrue(Exit.isFailure(started));
+        assert.include(String(started), skipped);
+        assert.deepStrictEqual(yield* inspectDatabase(dbPath), before);
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
+  }
 });
 
 // The npm launcher reads the highest migration id from these file names.

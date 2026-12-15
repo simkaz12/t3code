@@ -175,7 +175,13 @@ export function EnvironmentRoutesSection({
                     !isLearned(candidate) && candidate.target._tag === "BearerConnectionTarget",
                 ));
             void (shouldRevoke
-              ? beforeUnifiedPushEnvironmentDisconnect(environmentId, "remove", remove)
+              ? beforeUnifiedPushEnvironmentDisconnect(
+                  environmentId,
+                  "remove",
+                  remove,
+                  false,
+                  messages,
+                )
               : remove());
           },
         },
@@ -389,10 +395,18 @@ function RouteRow(props: {
               {label}
             </Text>
             {props.inUse ? (
-              <StatusPill {...connectionTone("connected")} label={gt`In use`} size="compact" />
+              <StatusPill
+                {...connectionTone("connected", undefined, messages)}
+                label={gt`In use`}
+                size="compact"
+              />
             ) : null}
             {props.refused ? (
-              <StatusPill {...connectionTone("error")} label={gt`Sign-in refused`} size="compact" />
+              <StatusPill
+                {...connectionTone("error", undefined, messages)}
+                label={gt`Sign-in refused`}
+                size="compact"
+              />
             ) : null}
           </View>
           {address !== null ? (

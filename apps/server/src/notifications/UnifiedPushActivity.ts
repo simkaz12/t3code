@@ -23,6 +23,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -362,8 +363,13 @@ const run = Effect.gen(function* () {
           discard: true,
         });
       });
+      const isForegroundItem = makeForegroundWorkTracker();
       yield* Stream.runForEach(
-        threads.streamDomainEvents.pipe(Stream.filter(shouldPublishAgentAwarenessEvent)),
+        threads.streamDomainEvents.pipe(
+          Stream.filter((event) =>
+            shouldPublishAgentAwarenessEvent(event, isForegroundItem(event)),
+          ),
+        ),
         (event) =>
           observe(event).pipe(
             Effect.catchCause((cause) =>

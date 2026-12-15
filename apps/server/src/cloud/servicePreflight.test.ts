@@ -6,11 +6,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import {
-  BUILD_MIGRATION_HEAD,
-  databaseMigrationHead,
-} from "../persistence/databaseMigrationHead.ts";
-import { migrationManifest } from "../persistence/Migrations.ts";
+import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest } from "../persistence/Migrations.ts";
 
 import { runServicePreflight } from "./servicePreflight.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
@@ -61,8 +58,8 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       db.exec("CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)");
       const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
       for (const [id, name] of migrationManifest) insert.run(id, name);
-      const preflight = () =>
-        runServicePreflight({ databasePath, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+      const preflight = (target = databasePath) =>
+        runServicePreflight({ databasePath: target, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
 
       expect(preflight().status).toBe("ready");
       expect(databaseMigrationHead(databasePath)).toBe(BUILD_MIGRATION_HEAD);
@@ -93,43 +90,71 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       insertPreview.run(54, "OrchestrationV2");
       insertPreview.run(55, "RemoveRedundantProjectionIndexes");
       previewDb.close();
-      expect(
-        runServicePreflight({ databasePath: preview, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL })
-          .status,
-      ).toBe("ready");
+      expect(preflight(preview).status).toBe("ready");
 
-      const fork = path.join(path.dirname(databasePath), "fork.sqlite");
-      const forkDb = new NodeSqlite.DatabaseSync(fork);
-      forkDb.exec(
-        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
-      );
-      const insertFork = forkDb.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
-      for (const [id, name] of migrationManifest.filter(([id]) => id < 134)) {
-        insertFork.run(id, name);
+      const histories = (rows: ReadonlyArray<readonly [number, string]>) => {
+        const file = path.join(path.dirname(databasePath), `history-${rows.length}.sqlite`);
+        const historyDb = new NodeSqlite.DatabaseSync(file);
+        historyDb.exec(
+          "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
+        );
+        const insertRow = historyDb.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
+        for (const [id, name] of rows) insertRow.run(id, name);
+        historyDb.close();
+        return file;
+      };
+      const upstreamThrough = (id: number) => migrationManifest.filter(([row]) => row <= id);
+      const forkName = "UnifiedPushSubscriptions";
+      const startupSees = [
+        ["upstream-only at 135", upstreamThrough(135)],
+        ["upstream-only at upstream's newest id", upstreamThrough(BUILD_MIGRATION_HEAD)],
+        ["a fork row at 134", [...upstreamThrough(133), [134, forkName]]],
+        [
+          "a fork row at 136 after upstream 134 and 135",
+          [...upstreamThrough(135), [136, forkName]],
+        ],
+      ] as const;
+      for (const [label, rows] of startupSees) {
+        const file = histories(rows);
+        const bytes = yield* fs.readFile(file);
+        expect(preflight(file), label).toMatchObject({ status: "ready" });
+        expect(databaseMigrationHead(file), label).toBe(BUILD_MIGRATION_HEAD);
+        expect(yield* fs.readFile(file), label).toEqual(bytes);
+        yield* fs.remove(file);
       }
-      insertFork.run(134, "UnifiedPushSubscriptions");
-      const forkHistory = () =>
-        forkDb.prepare("SELECT * FROM effect_sql_migrations ORDER BY migration_id").all();
-      const forkBefore = forkHistory();
-      const forkPreflight = () =>
-        runServicePreflight({ databasePath: fork, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
-      expect(forkPreflight().status).toBe("ready");
-      expect(forkHistory()).toEqual(forkBefore);
+      expect(
+        preflight(path.join(path.dirname(databasePath), "fresh.sqlite")),
+        "a fresh database",
+      ).toMatchObject({ status: "ready" });
+      const refused = [
+        ["an unknown name at 134", [...upstreamThrough(133), [134, "OtherMigration"]], "134_"],
+        [
+          "an unknown name at 136",
+          [...upstreamThrough(135), [136, "OtherMigration"]],
+          "136_DropUnusedNodeAndTurnItemIndexes",
+        ],
+        [
+          "the fork name at 135",
+          [...upstreamThrough(134), [135, forkName]],
+          "135_ScheduledTaskGateScript",
+        ],
+      ] as const;
+      for (const [label, rows, mentions] of refused) {
+        const file = histories(rows);
+        const result = preflight(file);
+        expect(result.status, label).toBe("blocked");
+        expect(result.status === "blocked" ? result.reason : "", label).toContain(mentions);
+        yield* fs.remove(file);
+      }
 
-      forkDb
-        .prepare("UPDATE effect_sql_migrations SET name = ? WHERE migration_id = ?")
-        .run("OtherMigration", 134);
-      const other = forkPreflight();
-      forkDb.close();
-      expect(other.status).toBe("blocked");
-      expect(other.status === "blocked" ? other.reason : "").toContain("OtherMigration");
-
-      const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+      const newerId = BUILD_MIGRATION_HEAD + 1;
       insert.run(newerId, "FromNightly");
       db.close();
       const result = preflight();
       expect(result.status).toBe("blocked");
       expect(result.status === "blocked" ? result.reason : "").toContain(`${newerId}_FromNightly`);
+      // The first V2 start would import the incompatible state.sqlite above.
+      expect(preflight(path.join(path.dirname(databasePath), "statev2.sqlite"))).toEqual(result);
       // Servers report this head, so clients see a database a newer build migrated.
       expect(databaseMigrationHead(databasePath)).toBe(newerId);
 
@@ -137,12 +162,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       const unreadable = path.join(path.dirname(databasePath), "unreadable.sqlite");
       yield* fs.writeFileString(unreadable, "not a database");
       expect(databaseMigrationHead(unreadable)).toBeUndefined();
-      expect(
-        runServicePreflight({
-          databasePath: unreadable,
-          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
-        }).status,
-      ).toBe("blocked");
+      expect(preflight(unreadable).status).toBe("blocked");
       // A missing database is a fresh install.
       expect(databaseMigrationHead(path.join(path.dirname(databasePath), "missing.sqlite"))).toBe(
         BUILD_MIGRATION_HEAD,
