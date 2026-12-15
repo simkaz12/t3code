@@ -30,6 +30,7 @@ import { prepareSelectionCommand, useAssistantSelectionRunStore } from "./assist
 
 export function AssistantSelectionToolbar({
   viewport,
+  isWorking,
   threadRef,
   onCite,
   onRun,
@@ -38,6 +39,7 @@ export function AssistantSelectionToolbar({
   readFromHere,
 }: {
   viewport: HTMLElement | null;
+  isWorking: boolean;
   threadRef: ScopedThreadRef;
   onRun?: ((command: string) => boolean) | undefined;
   onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
@@ -125,6 +127,11 @@ export function AssistantSelectionToolbar({
     toolbar.style.left = `${position.x}px`;
     toolbar.style.top = `${position.y}px`;
   });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
+  useEffect(() => {
+    if (!isWorking && toolbarRef.current) actionsRef.current?.selectionChanged();
+  }, [isWorking]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
   useEffect(() => {
