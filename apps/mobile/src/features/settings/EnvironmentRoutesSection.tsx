@@ -175,7 +175,13 @@ export function EnvironmentRoutesSection({
                     !isLearned(candidate) && candidate.target._tag === "BearerConnectionTarget",
                 ));
             void (shouldRevoke
-              ? beforeUnifiedPushEnvironmentDisconnect(environmentId, "remove", remove)
+              ? beforeUnifiedPushEnvironmentDisconnect(
+                  environmentId,
+                  "remove",
+                  remove,
+                  false,
+                  messages,
+                )
               : remove());
           },
         },

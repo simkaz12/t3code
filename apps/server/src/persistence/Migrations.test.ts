@@ -402,10 +402,9 @@ describe("the fork's UnifiedPush schema", () => {
       );
 
       assert.deepStrictEqual(yield* history, migrationManifest);
-      assert.deepStrictEqual(
-        yield* sql`SELECT session_id FROM unified_push_subscriptions`,
-        [{ session_id: "session-1" }],
-      );
+      assert.deepStrictEqual(yield* sql`SELECT session_id FROM unified_push_subscriptions`, [
+        { session_id: "session-1" },
+      ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

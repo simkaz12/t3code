@@ -109,7 +109,10 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
         ["upstream-only at 135", upstreamThrough(135)],
         ["upstream-only at upstream's newest id", upstreamThrough(BUILD_MIGRATION_HEAD)],
         ["a fork row at 134", [...upstreamThrough(133), [134, forkName]]],
-        ["a fork row at 136 after upstream 134 and 135", [...upstreamThrough(135), [136, forkName]]],
+        [
+          "a fork row at 136 after upstream 134 and 135",
+          [...upstreamThrough(135), [136, forkName]],
+        ],
       ] as const;
       for (const [label, rows] of startupSees) {
         const file = histories(rows);

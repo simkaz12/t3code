@@ -6,7 +6,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Notifications from "expo-notifications";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 import { AppState } from "react-native";
 
 import {
@@ -21,7 +21,7 @@ import {
   unregisterUnifiedPushEnvironment,
 } from "../../../modules/t3-agent-notifications";
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { loadPreferences, updatePreferences } from "../../persistence/imperative";
@@ -155,8 +155,9 @@ function retryDisconnect<A>(
   kind: "disable" | "remove",
   mutate: () => Promise<A>,
   forceRemoval: boolean,
+  m: MessageResolver,
 ) {
-  beforeUnifiedPushEnvironmentDisconnect(environmentId, kind, mutate, forceRemoval).catch(() =>
+  beforeUnifiedPushEnvironmentDisconnect(environmentId, kind, mutate, forceRemoval, m).catch(() =>
     Dialog.alert(m(msg("Could not remove UnifiedPush alerts")), m(msg("Try again."))),
   );
 }
@@ -166,6 +167,7 @@ export async function beforeUnifiedPushEnvironmentDisconnect<A>(
   kind: "disable" | "remove",
   mutate: () => Promise<A>,
   forceRemoval = false,
+  m: MessageResolver = mSource,
 ): Promise<A | undefined> {
   if (!supportsUnifiedPushNotifications()) return mutate();
   try {
@@ -189,12 +191,12 @@ export async function beforeUnifiedPushEnvironmentDisconnect<A>(
         { text: m(msg("Cancel")), style: "cancel" },
         {
           text: m(msg("Try again")),
-          onPress: () => retryDisconnect(environmentId, kind, mutate, false),
+          onPress: () => retryDisconnect(environmentId, kind, mutate, false, m),
         },
         {
           text: m(msg("Remove anyway")),
           style: "destructive",
-          onPress: () => retryDisconnect(environmentId, kind, mutate, true),
+          onPress: () => retryDisconnect(environmentId, kind, mutate, true, m),
         },
       ],
     );

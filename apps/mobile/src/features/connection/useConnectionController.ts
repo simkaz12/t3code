@@ -90,14 +90,22 @@ export function useConnectionController() {
       }),
     );
   const removeEnvironment = (environmentId: EnvironmentId) =>
-    beforeUnifiedPushEnvironmentDisconnect(environmentId, "remove", () =>
-      removeEnvironmentMutation(environmentId),
+    beforeUnifiedPushEnvironmentDisconnect(
+      environmentId,
+      "remove",
+      () => removeEnvironmentMutation(environmentId),
+      false,
+      messages,
     );
   const setEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     enabled
       ? setEnvironmentEnabledMutation({ environmentId, enabled })
-      : beforeUnifiedPushEnvironmentDisconnect(environmentId, "disable", () =>
-          setEnvironmentEnabledMutation({ environmentId, enabled }),
+      : beforeUnifiedPushEnvironmentDisconnect(
+          environmentId,
+          "disable",
+          () => setEnvironmentEnabledMutation({ environmentId, enabled }),
+          false,
+          messages,
         );
   const setEnvironmentPinned = (environmentId: EnvironmentId, pinned: boolean) =>
     setEnvironmentPinnedMutation({ environmentId, pinned });
