@@ -323,14 +323,13 @@ function describeThreadShellForAwareness(
   };
 }
 
-interface SubagentRequest {
+interface WaitingChild {
   readonly topLevelThreadId: ThreadId;
-  readonly requestId: string;
+  alert?: { readonly requestId: string; readonly updatedAt: string };
 }
 
-interface SubagentAlert {
-  readonly requestId: string;
-  readonly updatedAt: string;
+interface SubagentWait extends SubagentRequestAwareness {
+  readonly child: WaitingChild;
 }
 
 const waitingUser = (thread: AgentAwarenessThread | null) =>
@@ -339,7 +338,9 @@ const waitingUser = (thread: AgentAwarenessThread | null) =>
 export function makeSubagentRequestTracker<E>(
   readThread: (threadId: ThreadId) => Effect.Effect<AgentAwarenessThread | null, E>,
 ) {
-  const subagentRequests = new Map<ThreadId, SubagentRequest>();
+  // Android keys alerts by phase and time. Keep each child's first alert time
+  // even when a sibling's newer request temporarily takes over the parent row.
+  const subagentRequests = new Map<ThreadId, WaitingChild>();
 
   const findTopLevelThreadId = Effect.fnUntraced(function* (child: AgentAwarenessThread) {
     const seen = new Set<ThreadId>([child.id]);
@@ -373,14 +374,14 @@ export function makeSubagentRequestTracker<E>(
     const topLevelThreadId =
       previous?.topLevelThreadId ?? (yield* findTopLevelThreadId(threadShell));
     if (topLevelThreadId === null) return;
-    subagentRequests.set(threadId, { topLevelThreadId, requestId });
+    if (previous === undefined) subagentRequests.set(threadId, { topLevelThreadId });
     yield* notifyTopLevel(topLevelThreadId);
   });
 
   // The map can miss a child's update while publishing is off or the relay is
   // unlinked, so each waiting child is re-read before its parent is published.
   const current = Effect.fnUntraced(function* (topLevelThreadId: ThreadId) {
-    let pending: SubagentRequestAwareness | null = null;
+    let pending: SubagentWait | null = null;
     for (const [childId, entry] of subagentRequests) {
       if (entry.topLevelThreadId !== topLevelThreadId) continue;
       const child = yield* readThread(childId);
@@ -389,11 +390,10 @@ export function makeSubagentRequestTracker<E>(
         subagentRequests.delete(childId);
         continue;
       }
-      if (wait.id !== entry.requestId)
-        subagentRequests.set(childId, { ...entry, requestId: wait.id });
       // The newest wait is the one to announce.
       if (pending === null || DateTime.isGreaterThan(child.updatedAt, pending.updatedAt)) {
         pending = {
+          child: entry,
           requestId: wait.id,
           updatedAt: child.updatedAt,
           waitsForInput: wait.waitsForInput,
@@ -410,12 +410,12 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
   readonly environmentId: EnvironmentId;
   readonly thread: Option.Option<AgentAwarenessThread>;
   readonly project: Option.Option<Project>;
-  readonly pendingSubagentRequest: SubagentRequestAwareness | null;
+  readonly pendingSubagentRequest: SubagentWait | null;
 }): {
   readonly projectId: string | null;
   readonly state: RelayAgentActivityState | null;
   /** The child request behind the state's wait, when the parent isn't waiting itself. */
-  readonly subagentWait: SubagentRequestAwareness | null;
+  readonly subagentWait: SubagentWait | null;
   /** The request the state waits on, the thread's own or its child's. */
   readonly waitRequestId: string | null;
   readonly reason: "snapshot" | "thread-not-found" | "project-not-found";
@@ -546,9 +546,6 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     ThreadId,
     { readonly identity: string; readonly updatedAt: string }
   >();
-  // Android keys alerts by phase and time, so a child's unchanged request keeps
-  // its first alert time through parent renames, relinks and the parent's own requests.
-  const childAlertByThread = new Map<ThreadId, SubagentAlert>();
   const subagentTracker = makeSubagentRequestTracker((threadId) => readAwarenessThread(threadId));
   // Removals the relay has not confirmed. Persisted because a restart loses the hold and retry
   // timers, and nothing else re-sends a removal; the relay would show the row until its 24 h TTL.
@@ -898,13 +895,13 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       });
     }
 
-    const childRequestId = snapshot.subagentWait?.requestId;
-    const childAlert = childAlertByThread.get(threadId);
+    const childWait = snapshot.subagentWait;
+    const childAlert = childWait?.child.alert;
     const publishedWait = publishedWaitByThread.get(threadId);
     const projectedState =
       snapshot.state !== null &&
-      childRequestId !== undefined &&
-      childAlert?.requestId === childRequestId
+      childAlert !== undefined &&
+      childAlert.requestId === childWait?.requestId
         ? { ...snapshot.state, updatedAt: childAlert.updatedAt }
         : snapshot.state !== null &&
             publishedWait !== undefined &&
@@ -921,8 +918,8 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       state,
       reason: snapshot.reason,
     }).pipe(withRelayClientTracing);
-    if (state !== null && childRequestId !== undefined) {
-      childAlertByThread.set(threadId, { requestId: childRequestId, updatedAt: state.updatedAt });
+    if (state !== null && childWait !== null) {
+      childWait.child.alert = { requestId: childWait.requestId, updatedAt: state.updatedAt };
     }
     publishConfirmDeadlines.delete(threadId);
     heldCompletions.delete(threadId);
