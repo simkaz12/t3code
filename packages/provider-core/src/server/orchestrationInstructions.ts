@@ -6,10 +6,20 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
 `;
 
+// Without it Haiku wrote WidgetKit code into an empty project. Only servers with the
+// `home_widgets` feature flag serve `t3_widget_set`, so only they carry it.
+const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`t3_widget_set\`, never widget code. Code only for a widget their project's app ships.
+`;
+
+export interface T3CodeOrchestrationOptions {
+  readonly themeRouting?: boolean;
+  readonly widgetRouting?: boolean;
+}
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
-  { themeRouting = false }: { readonly themeRouting?: boolean } = {},
+  { themeRouting = false, widgetRouting = false }: T3CodeOrchestrationOptions = {},
 ): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
@@ -31,7 +41,7 @@ Ordinary coding tasks need no T3 tools.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-${themeRouting ? THEME_ROUTING : ""}- ${
+${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at T3's theme before a project edit.
     themeRouting
       ? `Asked by name to change what T3 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
@@ -47,10 +57,12 @@ ${themeRouting ? THEME_ROUTING : ""}- ${
 \`memory_propose\` saves the record at once and returns \`recordId\`; the cleaner reviews it later and may queue it in the memory tray. Propose as you go, not at the end: a gotcha the moment you hit it (\`kind: fact\`, the symptom you saw and the one thing to do), a decision right after the turn where the user rules on it (\`kind: decision\`, with the live alternative in \`rejected\`), a bug you saw and left (\`kind: defect\`, with \`where\`, the symptom as \`claim\`, \`trigger\`, \`left_because\`, \`checks\`). \`headline\` is the claim in one sentence. Keep ticket ids, dates, commits and file:line out of \`claim\`; the thread is the provenance. Set \`audience\` when one role clearly needs it (decider, builder, reviewer, navigator) and \`stage\` to the skill or phase you are in. A requirement, plan or design for something not yet built is not a memory. Skip anything \`memory_recall\` already returns; a result with \`status: "reinforced"\` means the server counted your proposal against an existing record and wrote nothing new. A result with \`status: "asked"\` means the note is held, not saved: call \`memory_answer\` in the same turn with the merged note, or with \`keep_both\` and a reason. \`memory_recall\` searches saved memory before you assume a question is new and takes \`audience\`; \`memory_get\` reads one result in full. \`memory_take\` marks a defect you are folding into current work; \`memory_propose\` with \`closes\` and \`close_reason\` closes it when the fix lands.`,
 ];
 
-export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
+export const t3CodeOrchestrationInstructions = (options: T3CodeOrchestrationOptions = {}) => `
 
-${t3CodeOrchestrationSections().join("\n\n")}
+${t3CodeOrchestrationSections(true, options).join("\n\n")}
 `;
+
+export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = t3CodeOrchestrationInstructions();
 
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
