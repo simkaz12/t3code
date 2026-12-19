@@ -138,7 +138,7 @@ import { useDiffThemeName } from "../lib/diffRendering";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useClientSettings } from "../hooks/useSettings";
-import { chatMarkdownClipboardPayload } from "../markdown-clipboard";
+import { chatMarkdownClipboardPayload } from "@t3tools/shared/markdownClipboard";
 import {
   isLocalEditorFileHref,
   normalizeMarkdownLinkHrefKey,
@@ -1191,9 +1191,10 @@ function useChatMarkdownState(
   };
   const openFileInPanel = (fileLinkMeta: MarkdownFileLinkMeta, panelPath: string) => {
     if (!threadRef) return;
-    // The panel reads relative paths from the thread's folder. A pull request body's `cwd` is the
-    // checkout of its repository, which can be another folder.
-    const panelRoot = threadPanelRoot(threadRef);
+    // The panel reads relative paths from its host thread's folder and the artifact modal from the
+    // link thread's own. A pull request body's `cwd` is the checkout of its repository, and a side
+    // chat's can be its own folder.
+    const panelRoot = threadPanelRoot(onOpenArtifact ? threadRef : rightPanelHostRef(threadRef));
     const openAt = (path: string) => {
       const workspacePath =
         cwd && panelRoot !== undefined && cwd !== panelRoot
