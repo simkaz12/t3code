@@ -829,6 +829,27 @@ describe("ChatMarkdown workspace file opens", () => {
     expect(openFile.mock.lastCall?.slice(1)).toEqual(["/scratch/side/example.txt", 10]);
   });
 
+  it("hands the artifact modal a side chat's relative file path unchanged", async () => {
+    setup();
+    const parentThread = { ...threadRef, threadId: ThreadId.make("parent-thread") };
+    const sideThread = { ...threadRef, threadId: ThreadId.make("side-thread") };
+    threadWorktrees.set(parentThread.threadId, "/repo-parent");
+    threadWorktrees.set(sideThread.threadId, "/scratch/side");
+    using _hosted = { [Symbol.dispose]: hostRightPanel(sideThread, parentThread) };
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    const onOpenArtifact = vi.fn();
+    await using screen = await renderText("[a](src/a.ts:7)", {
+      cwd: "/scratch/side",
+      threadRef: sideThread,
+      onOpenArtifact,
+    });
+    await act(async () => screen.container.querySelector("a")!.click());
+
+    await vi.waitFor(() => expect(onOpenArtifact).toHaveBeenCalledOnce());
+    expect(onOpenArtifact).toHaveBeenCalledWith({ path: "src/a.ts", line: 7 });
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   // regression: a reply cites a file its delegate wrote with a leading `./`
   it("opens a ./ path from the agent's folders without searching for it", async () => {
     setup();

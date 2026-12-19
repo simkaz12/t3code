@@ -1191,9 +1191,10 @@ function useChatMarkdownState(
   };
   const openFileInPanel = (fileLinkMeta: MarkdownFileLinkMeta, panelPath: string) => {
     if (!threadRef) return;
-    // The panel reads relative paths from its host thread's folder. A pull request body's `cwd` is
-    // the checkout of its repository, and a side chat's can be its own folder.
-    const panelRoot = threadPanelRoot(rightPanelHostRef(threadRef));
+    // The panel reads relative paths from its host thread's folder and the artifact modal from the
+    // link thread's own. A pull request body's `cwd` is the checkout of its repository, and a side
+    // chat's can be its own folder.
+    const panelRoot = threadPanelRoot(onOpenArtifact ? threadRef : rightPanelHostRef(threadRef));
     const openAt = (path: string) => {
       const workspacePath =
         cwd && panelRoot !== undefined && cwd !== panelRoot
