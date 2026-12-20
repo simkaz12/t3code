@@ -906,6 +906,33 @@ describe("ChatMarkdown workspace file opens", () => {
     expect(openFile).not.toHaveBeenCalled();
   });
 
+  it("hands the artifact modal a side chat's relative media path unchanged", async () => {
+    setup();
+    const parentThread = { ...threadRef, threadId: ThreadId.make("parent-thread") };
+    const sideThread = { ...threadRef, threadId: ThreadId.make("side-thread") };
+    threadWorktrees.set(parentThread.threadId, "/repo-parent");
+    threadWorktrees.set(sideThread.threadId, "/scratch/side");
+    using _hosted = { [Symbol.dispose]: hostRightPanel(sideThread, parentThread) };
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    const onOpenArtifact = vi.fn();
+    await using screen = await renderText("![shot](shot.png)", {
+      cwd: "/scratch/side",
+      threadRef: sideThread,
+      onOpenArtifact,
+    });
+
+    contextMenuChoice.value = "open-file";
+    await act(async () =>
+      screen.container
+        .querySelector('[data-markdown-copy="![shot](shot.png)"]')!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+    );
+
+    await vi.waitFor(() => expect(onOpenArtifact).toHaveBeenCalledOnce());
+    expect(onOpenArtifact).toHaveBeenCalledWith({ path: "shot.png" });
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   // regression: a reply cites a file its delegate wrote with a leading `./`
   it("opens a ./ path from the agent's folders without searching for it", async () => {
     setup();

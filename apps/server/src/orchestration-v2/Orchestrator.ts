@@ -9762,6 +9762,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(command.idleCompaction === undefined
               ? {}
               : { idleCompaction: command.idleCompaction }),
+            ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
+            ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
             type: "user_message",
             messageId: command.messageId,
             inputIntent: "queued_turn",
