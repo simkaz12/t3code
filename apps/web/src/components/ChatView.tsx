@@ -2477,15 +2477,21 @@ export default function ChatView(props: ChatViewProps) {
     void (async () => {
       if (opened.result) await opened.result;
       if (readActiveThreadKeyStable() !== originThreadKey) return;
-      const writeResult = await terminalActions.writeToTerminal(opened.terminalId, `${command}\r`);
-      if (writeResult?._tag === "Failure" && !isAtomCommandInterrupted(writeResult)) {
-        const error = squashAtomCommandFailure(writeResult);
+      const reportFailure = (error?: unknown) => {
         if (originThreadId && readActiveThreadKeyStable() === originThreadKey) {
           setThreadError(
             originThreadId,
             error instanceof Error ? error.message : "Failed to run the command in the terminal.",
           );
         }
+      };
+      const writeResult = await terminalActions.writeToTerminal(
+        opened.terminalId,
+        `${command}\r`,
+        reportFailure,
+      );
+      if (writeResult?._tag === "Failure" && !isAtomCommandInterrupted(writeResult)) {
+        reportFailure(squashAtomCommandFailure(writeResult));
         return;
       }
       if (readActiveThreadKeyStable() !== originThreadKey) return;
