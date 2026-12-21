@@ -365,7 +365,7 @@ const run = Effect.gen(function* () {
       });
       const isForegroundItem = makeForegroundWorkTracker();
       yield* Stream.runForEach(
-        threads.streamDomainEvents.pipe(
+        threads.streamReactorEvents("withTurnItems").pipe(
           Stream.filter((event) =>
             shouldPublishAgentAwarenessEvent(event, isForegroundItem(event)),
           ),
