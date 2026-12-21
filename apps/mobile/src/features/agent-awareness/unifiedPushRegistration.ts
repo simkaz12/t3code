@@ -1,10 +1,10 @@
 import * as Schema from "effect/Schema";
 import { EnvironmentId, type UnifiedPushSubscriptionInput } from "@t3tools/contracts";
+import { resolveThreadAlertKinds } from "@t3tools/client-runtime/state/thread-alert-kinds";
 import type {
   UnifiedPushDistributor,
   UnifiedPushRegistration,
 } from "../../../modules/t3-agent-notifications";
-import { agentAlertPreferences } from "./agentAlertPreferences";
 
 export interface UnifiedPushEnvironment {
   readonly environmentId: EnvironmentId;
@@ -225,7 +225,7 @@ export function createUnifiedPushRegistration(deps: RegistrationDependencies) {
       p256dh: current.p256dh,
       auth: current.auth,
       preferences: {
-        ...agentAlertPreferences,
+        ...resolveThreadAlertKinds(false),
         notificationsEnabled: true,
         liveActivitiesEnabled: false,
       },
