@@ -611,7 +611,7 @@ importers:
     dependencies:
       blume:
         specifier: 2.2.7
-        version: 2.2.7(@shikijs/themes@4.6.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@vercel/functions@3.12.0(ws@8.22.0))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(babel-plugin-react-compiler@1.0.0)(csstype@3.2.3)(prettier@3.8.3)(supports-color@8.1.1)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(ws@8.22.0)(yaml@2.9.0)
+        version: 2.2.7(@aws-sdk/credential-provider-web-identity@3.973.2)(@shikijs/themes@4.6.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(babel-plugin-react-compiler@1.0.0)(csstype@3.2.3)(prettier@3.8.3)(supports-color@8.1.1)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(ws@8.22.0)(yaml@2.9.0)
 
   apps/marketing:
     dependencies:
@@ -623,7 +623,7 @@ importers:
         version: link:../../packages/shared
       astro:
         specifier: ^7.3.5
-        version: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+        version: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
       matter-js:
         specifier: ^0.20.0
         version: 0.20.0
@@ -664,6 +664,9 @@ importers:
       '@expo-google-fonts/dm-sans':
         specifier: ^0.4.2
         version: 0.4.2
+      '@expo-google-fonts/jetbrains-mono':
+        specifier: ^0.4.1
+        version: 0.4.1
       '@expo/metro-runtime':
         specifier: ~58.0.17
         version: 58.0.17(6d3bf7bd1ca511dbe14aacfd3ac1c1e5)
@@ -1130,7 +1133,7 @@ importers:
     dependencies:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.326
-        version: 0.3.326(@anthropic-ai/sdk@0.93.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(zod@4.6.7)
+        version: 0.3.326(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(zod@4.6.7)
       '@betteroffice/docx':
         specifier: 0.7.1
         version: 0.7.1(@betteroffice/fonts-cjk@0.6.0)
@@ -1281,6 +1284,9 @@ importers:
       undici:
         specifier: 8.12.4
         version: 8.12.4
+      web-push:
+        specifier: 4.0.0
+        version: 4.0.0(supports-color@8.1.1)
       yaml:
         specifier: ^2.9.0
         version: 2.9.0
@@ -1342,6 +1348,9 @@ importers:
       '@types/proper-lockfile':
         specifier: ^4.1.4
         version: 4.1.4
+      '@types/web-push':
+        specifier: 3.6.4
+        version: 3.6.4
       '@types/yauzl':
         specifier: ^3.4.0
         version: 3.4.0
@@ -1658,16 +1667,16 @@ importers:
     dependencies:
       '@alchemy.run/aws':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(3fcfcd8fe4d898b249662b10938ecd51)
+        version: 2.0.0-beta.88(b043668602e5bbab787fe08b7314bcb6)
       '@alchemy.run/axiom':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(c95691419b6e523dd35c0ecab0bfefaa)
+        version: 2.0.0-beta.88(0d794822900044d41c6c3623ce3b46d6)
       '@alchemy.run/drizzle':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(83ae9faaab6b75d3f2283ae869d10195)
+        version: 2.0.0-beta.88(17c63d023514624bfba1ada49e68c00d)
       '@alchemy.run/planetscale':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(pg@8.23.1)
@@ -1703,14 +1712,14 @@ importers:
         version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0)
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
       effect:
         specifier: 4.2.0
         version: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
     devDependencies:
       '@alchemy.run/test':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(patch_hash=29c0539ea71d9cc372f0b16558640599beb9bc609605feb2a493da268d72713e)(cd74df3c8032e9450536782c7fc2c0a4)
+        version: 2.0.0-beta.88(patch_hash=29c0539ea71d9cc372f0b16558640599beb9bc609605feb2a493da268d72713e)(55c3a5a024ce40c96c8afde811872452)
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261129.1
@@ -1728,7 +1737,7 @@ importers:
         version: 24.12.4
       drizzle-kit:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -1743,10 +1752,10 @@ importers:
     dependencies:
       '@alchemy.run/aws':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(3fcfcd8fe4d898b249662b10938ecd51)
+        version: 2.0.0-beta.88(b043668602e5bbab787fe08b7314bcb6)
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(95cac9ca2f508c9e1a682d0269a4c8d2)
+        version: 2.0.0-beta.88(c4861dc66dabfd376397723bcd8889df)
       alchemy:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0)
@@ -1762,13 +1771,13 @@ importers:
     dependencies:
       '@alchemy.run/aws':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(3fcfcd8fe4d898b249662b10938ecd51)
+        version: 2.0.0-beta.88(b043668602e5bbab787fe08b7314bcb6)
       '@alchemy.run/axiom':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
-        version: 2.0.0-beta.88(c95691419b6e523dd35c0ecab0bfefaa)
+        version: 2.0.0-beta.88(0d794822900044d41c6c3623ce3b46d6)
       '@distilled.cloud/cloudflare':
         specifier: 'catalog:'
         version: 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
@@ -3305,15 +3314,6 @@ packages:
 
   '@anthropic-ai/sdk@0.129.0':
     resolution: {integrity: sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw==}
-    hasBin: true
-    peerDependencies:
-      zod: ^3.25.0 || ^4.0.0
-    peerDependenciesMeta:
-      zod:
-        optional: true
-
-  '@anthropic-ai/sdk@0.93.0':
-    resolution: {integrity: sha512-q9vaSZQVFx6B/gPxetGYfLXSJD5v0sOmh0OpZDq7yCrTSA+Rscvrtyol7JJTW40wEpQB4U1B4JXzxQitbQ3CAA==}
     hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -4974,6 +4974,9 @@ packages:
 
   '@expo-google-fonts/dm-sans@0.4.2':
     resolution: {integrity: sha512-e/fLH5aCJzkEenz7axvEn8N7IJAKhUwNjIxS75h9j+Ip1M9S7d22M19gJN3A7QW4egVkBJRyQh1hQFhngQn9yA==}
+
+  '@expo-google-fonts/jetbrains-mono@0.4.1':
+    resolution: {integrity: sha512-CslACrtMOcRwoWXCO7OMEI+9w3fukWSoBtvNz46OqPoogEuuoY0tkDY1O8sFumk8t0pC6Cx0Xr95O0TOQhpkug==}
 
   '@expo-google-fonts/material-symbols@0.4.38':
     resolution: {integrity: sha512-IJkBtN1o8u9BW5fvSii1MyHPQ7Q0HxbWcVBvOrOzgMLpVtZw7R2w94wBTVR7kZwv3w1JNTESMmLA5Sqn1+Z36A==}
@@ -8898,6 +8901,9 @@ packages:
   '@types/use-sync-external-store@0.0.6':
     resolution: {integrity: sha512-zFDAD+tlpf2r4asuHEj0XH6pY6i0g5NeAHPn+15wk3BV6JA69eERFXC1gyGThDkVa1zCyKr5jox1+2LbV/AMLg==}
 
+  '@types/web-push@3.6.4':
+    resolution: {integrity: sha512-GnJmSr40H3RAnj0s34FNTcJi1hmWFV5KXugE0mYWnYhgTAHLJ/dJKAwDmvPJYMke0RplY2XE9LnM4hqSqKIjhQ==}
+
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
 
@@ -9599,6 +9605,9 @@ packages:
   asap@2.0.6:
     resolution: {integrity: sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==}
 
+  asn1.js@5.4.1:
+    resolution: {integrity: sha512-+I//4cYPccV8LdmBLiX8CYvf9Sp3vQsrqu2QNXRcrbiWvcx/UdlFiqUJJzxRQxgsZmvhXhn4cSKeSmoFjVdupA==}
+
   asn1js@3.0.10:
     resolution: {integrity: sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg==}
     engines: {node: '>=12.0.0'}
@@ -9808,6 +9817,9 @@ packages:
         optional: true
       typesense:
         optional: true
+
+  bn.js@4.12.5:
+    resolution: {integrity: sha512-3aRg6/JxfffFD+OlOjOFR3Vo79l39ooBTFucxx+MT3dhCtzn3EmiUPQo+6/OZuI2jbXi3YKgmiTFBgChQMwIRQ==}
 
   body-parser@2.4.0:
     resolution: {integrity: sha512-Ifk1KcLrxaGt1occQagQNFNNOqRt1LFuehEnHHzB8Z6cRgIxRU1TBaiIsUiCdA+gy5PL7Y1IX31DNKkRmxtXjQ==}
@@ -11974,6 +11986,10 @@ packages:
     resolution: {integrity: sha512-V+23sDMr12Wnz7iTcDeJr3O6AIxlnvT/bmaAAAP/Xda35C90p9599p0F1eHR/N1KILWSoWVAiOMFjBBXaXSMxg==}
     engines: {node: '>=10.19.0'}
 
+  http_ece@1.2.1:
+    resolution: {integrity: sha512-+tzLoMYgXvicu60sVFoswTiu6BiQ6EX3DORRJQ3W2dNpNWCyZ3tcmRFZZ3jgVyw8ziWUCeUARKCkYDY6JgFx+w==}
+    engines: {node: '>=16'}
+
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
@@ -12985,6 +13001,9 @@ packages:
   mimic-response@3.1.0:
     resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
     engines: {node: '>=10'}
+
+  minimalistic-assert@1.0.1:
+    resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
   minimatch@10.2.6:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
@@ -15445,6 +15464,11 @@ packages:
   web-namespaces@2.0.1:
     resolution: {integrity: sha512-bKr1DkiNa2krS7qxNtdrtHAmzuYGFQLiQ13TsorsdT6ULTkPLKuu5+GsFpDlg6JFjUTwX2DyhMPG2be8uPrqsQ==}
 
+  web-push@4.0.0:
+    resolution: {integrity: sha512-iKzGK/q3k+kjoPK+fkbs8ymYvEqu5RJNAypEskW+UAYsC44upqb0f+T8QSYW4naowl9bzjlHRe8CI0NFCBzZeQ==}
+    engines: {node: '>= 16'}
+    hasBin: true
+
   web-streams-polyfill@3.3.3:
     resolution: {integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==}
     engines: {node: '>= 8'}
@@ -15740,7 +15764,7 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0)
       effect: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
 
-  '@alchemy.run/aws@2.0.0-beta.88(3fcfcd8fe4d898b249662b10938ecd51)':
+  '@alchemy.run/aws@2.0.0-beta.88(b043668602e5bbab787fe08b7314bcb6)':
     dependencies:
       '@alchemy.run/docker': 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/kubernetes': 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
@@ -15793,13 +15817,13 @@ snapshots:
       - proxy-agent
       - typescript
 
-  '@alchemy.run/cloudflare@2.0.0-beta.88(95cac9ca2f508c9e1a682d0269a4c8d2)':
+  '@alchemy.run/cloudflare@2.0.0-beta.88(0d794822900044d41c6c3623ce3b46d6)':
     dependencies:
       '@alchemy.run/acme': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/node@24.12.4)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(rolldown@1.2.16)(typescript@6.0.3)
       '@alchemy.run/docker': 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(pg@8.23.1)
-      '@cloudflare/workers-types': 5.20261211.1
+      '@cloudflare/workers-types': 5.20261129.1
       '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@distilled.cloud/aws4signer': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
@@ -15827,13 +15851,13 @@ snapshots:
       - proxy-agent
       - typescript
 
-  '@alchemy.run/cloudflare@2.0.0-beta.88(c95691419b6e523dd35c0ecab0bfefaa)':
+  '@alchemy.run/cloudflare@2.0.0-beta.88(c4861dc66dabfd376397723bcd8889df)':
     dependencies:
       '@alchemy.run/acme': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/node@24.12.4)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(rolldown@1.2.16)(typescript@6.0.3)
       '@alchemy.run/docker': 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(pg@8.23.1)
-      '@cloudflare/workers-types': 5.20261129.1
+      '@cloudflare/workers-types': 5.20261211.1
       '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@distilled.cloud/aws4signer': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
@@ -15869,18 +15893,18 @@ snapshots:
     optionalDependencies:
       '@effect/platform-bun': 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
 
-  '@alchemy.run/drizzle@2.0.0-beta.88(83ae9faaab6b75d3f2283ae869d10195)':
+  '@alchemy.run/drizzle@2.0.0-beta.88(17c63d023514624bfba1ada49e68c00d)':
     dependencies:
       '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(pg@8.23.1)
       '@effect/sql-d1': 4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       '@effect/sql-sqlite-do': 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       alchemy: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/platform-node@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(redis@6.2.1))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react-devtools-core@6.1.5)(ws@8.22.0)
-      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
       effect: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
     optionalDependencies:
-      '@alchemy.run/cloudflare': 2.0.0-beta.88(c95691419b6e523dd35c0ecab0bfefaa)
+      '@alchemy.run/cloudflare': 2.0.0-beta.88(0d794822900044d41c6c3623ce3b46d6)
       '@effect/sql-pg': 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
-      drizzle-kit: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))
+      drizzle-kit: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))
     transitivePeerDependencies:
       - '@types/pg'
       - mysql2
@@ -15929,7 +15953,7 @@ snapshots:
       '@effect/sql-pg': 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       pg: 8.23.1
 
-  '@alchemy.run/test@2.0.0-beta.88(patch_hash=29c0539ea71d9cc372f0b16558640599beb9bc609605feb2a493da268d72713e)(cd74df3c8032e9450536782c7fc2c0a4)':
+  '@alchemy.run/test@2.0.0-beta.88(patch_hash=29c0539ea71d9cc372f0b16558640599beb9bc609605feb2a493da268d72713e)(55c3a5a024ce40c96c8afde811872452)':
     dependencies:
       '@effect/platform-bun': 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
       effect: 4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)
@@ -15946,9 +15970,9 @@ snapshots:
       package-manager-detector: 1.8.0
       tinyexec: 1.3.1
 
-  '@anthropic-ai/claude-agent-sdk@0.3.326(@anthropic-ai/sdk@0.93.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(zod@4.6.7)':
+  '@anthropic-ai/claude-agent-sdk@0.3.326(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@anthropic-ai/sdk': 0.93.0(zod@4.6.7)
+      '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@8.1.1)(zod@4.6.7)
       zod: 4.6.7
 
@@ -15956,12 +15980,6 @@ snapshots:
     dependencies:
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.0.0
-    optionalDependencies:
-      zod: 4.6.7
-
-  '@anthropic-ai/sdk@0.93.0(zod@4.6.7)':
-    dependencies:
-      json-schema-to-ts: 3.1.1
     optionalDependencies:
       zod: 4.6.7
 
@@ -16098,17 +16116,17 @@ snapshots:
       github-slugger: 2.0.0
       satteri: 0.10.5
 
-  '@astrojs/mdx@8.1.6(@astrojs/markdown-satteri@0.4.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))':
+  '@astrojs/mdx@8.1.6(@astrojs/markdown-satteri@0.4.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))':
     dependencies:
       '@astrojs/internal-helpers': 0.13.3
       '@astrojs/markdown-satteri': 0.4.2
-      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
       es-module-lexer: 3.0.5
 
-  '@astrojs/node@11.1.15(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(supports-color@8.1.1)':
+  '@astrojs/node@11.1.15(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(supports-color@8.1.1)':
     dependencies:
       '@astrojs/internal-helpers': 0.13.3
-      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
       send: 1.2.1(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
@@ -16162,14 +16180,14 @@ snapshots:
       is-docker: 4.0.0
       package-manager-detector: 1.8.0
 
-  '@astrojs/vercel@11.0.22(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(react@19.3.0)(supports-color@8.1.1)(ws@8.22.0)':
+  '@astrojs/vercel@11.0.22(@aws-sdk/credential-provider-web-identity@3.973.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(react@19.3.0)(supports-color@8.1.1)(ws@8.22.0)':
     dependencies:
       '@astrojs/internal-helpers': 0.13.3
       '@vercel/analytics': 2.0.1(react@19.3.0)
-      '@vercel/functions': 3.12.0(ws@8.22.0)
+      '@vercel/functions': 3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0)
       '@vercel/nft': 1.11.18(supports-color@8.1.1)
       '@vercel/routing-utils': 6.6.1
-      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
       rolldown: 1.2.19
       tinyglobby: 0.2.17
     transitivePeerDependencies:
@@ -17897,6 +17915,8 @@ snapshots:
   '@exodus/schemasafe@1.3.0': {}
 
   '@expo-google-fonts/dm-sans@0.4.2': {}
+
+  '@expo-google-fonts/jetbrains-mono@0.4.1': {}
 
   '@expo-google-fonts/material-symbols@0.4.38': {}
 
@@ -20263,10 +20283,10 @@ snapshots:
       estree-walker: 2.0.2
       picomatch: 4.0.7
 
-  '@scalar/astro@0.4.45(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))':
+  '@scalar/astro@0.4.45(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))':
     dependencies:
       '@scalar/client-side-rendering': 0.4.27
-      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
 
   '@scalar/client-side-rendering@0.4.27':
     dependencies:
@@ -21279,6 +21299,10 @@ snapshots:
 
   '@types/use-sync-external-store@0.0.6': {}
 
+  '@types/web-push@3.6.4':
+    dependencies:
+      '@types/node': 24.12.4
+
   '@types/webxr@0.5.24': {}
 
   '@types/ws@8.18.2':
@@ -21328,10 +21352,11 @@ snapshots:
       pretty-cache-header: 1.0.0
       zod: 4.6.7
 
-  '@vercel/functions@3.12.0(ws@8.22.0)':
+  '@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0)':
     dependencies:
       '@vercel/oidc': 5.0.0
     optionalDependencies:
+      '@aws-sdk/credential-provider-web-identity': 3.973.2
       ws: 8.22.0
 
   '@vercel/nft@1.11.18(supports-color@8.1.1)':
@@ -21900,6 +21925,13 @@ snapshots:
 
   asap@2.0.6: {}
 
+  asn1.js@5.4.1:
+    dependencies:
+      bn.js: 4.12.5
+      inherits: 2.0.4
+      minimalistic-assert: 1.0.1
+      safer-buffer: 2.1.2
+
   asn1js@3.0.10:
     dependencies:
       pvtsutils: 1.3.6
@@ -21908,7 +21940,7 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0):
+  astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0):
     dependencies:
       '@astrojs/compiler-rs': 0.5.1
       '@astrojs/internal-helpers': 0.11.0
@@ -21956,7 +21988,7 @@ snapshots:
       tinyglobby: 0.2.17
       ultrahtml: 1.7.0
       unifont: 0.7.5
-      unstorage: 1.17.5(@vercel/functions@3.12.0(ws@8.22.0))(aws4fetch@1.0.20)
+      unstorage: 1.17.5(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(aws4fetch@1.0.20)
       verkit: 0.4.1
       vite: '@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)'
       vitefu: 1.1.3(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))
@@ -22234,14 +22266,14 @@ snapshots:
 
   bluebird@3.7.2: {}
 
-  blume@2.2.7(@shikijs/themes@4.6.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@vercel/functions@3.12.0(ws@8.22.0))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(babel-plugin-react-compiler@1.0.0)(csstype@3.2.3)(prettier@3.8.3)(supports-color@8.1.1)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(ws@8.22.0)(yaml@2.9.0):
+  blume@2.2.7(@aws-sdk/credential-provider-web-identity@3.973.2)(@shikijs/themes@4.6.0)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(babel-plugin-react-compiler@1.0.0)(csstype@3.2.3)(prettier@3.8.3)(supports-color@8.1.1)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(ws@8.22.0)(yaml@2.9.0):
     dependencies:
       '@astrojs/check': 0.9.10(prettier@3.8.3)(typescript@6.0.3)
       '@astrojs/markdown-satteri': 0.4.2
-      '@astrojs/mdx': 8.1.6(@astrojs/markdown-satteri@0.4.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))
-      '@astrojs/node': 11.1.15(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(supports-color@8.1.1)
+      '@astrojs/mdx': 8.1.6(@astrojs/markdown-satteri@0.4.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))
+      '@astrojs/node': 11.1.15(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(supports-color@8.1.1)
       '@astrojs/react': 7.1.9(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.145.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@astrojs/vercel': 11.0.22(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(react@19.3.0)(supports-color@8.1.1)(ws@8.22.0)
+      '@astrojs/vercel': 11.0.22(@aws-sdk/credential-provider-web-identity@3.973.2)(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(react@19.3.0)(supports-color@8.1.1)(ws@8.22.0)
       '@clack/prompts': 1.9.0
       '@iconify-json/lucide': 1.2.163
       '@iconify/types': 2.0.0
@@ -22249,7 +22281,7 @@ snapshots:
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@8.1.1)(zod@4.6.7)
       '@orama/orama': 3.1.18
       '@pierre/diffs': 1.7.0-beta.4(patch_hash=dce6312bb5f59c8fab7ab754b65e206873158a9ff7c61066e853d0654c3ee080)(@shikijs/themes@4.6.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@scalar/astro': 0.4.45(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))
+      '@scalar/astro': 0.4.45(astro@7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))
       '@scalar/openapi-parser': 0.29.31
       '@scalar/openapi-types': 0.9.10
       '@shikijs/transformers': 4.6.0
@@ -22261,7 +22293,7 @@ snapshots:
       '@vercel/analytics': 2.0.1(react@19.3.0)
       '@vitejs/plugin-react': 6.1.1(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.12.4)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.145.0)
       ai: 7.0.187(zod@4.6.7)
-      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
+      astro: 7.3.5(@types/node@24.12.4)(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(@volar/typescript@2.4.28(typescript@6.0.3))(aws4fetch@1.0.20)(jiti@2.7.0)(terser@5.48.0)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3)(yaml@2.9.0)
       chokidar: 5.0.0
       citty: 0.2.2
       consola: 3.4.2
@@ -22380,6 +22412,8 @@ snapshots:
       - vue-tsc
       - ws
       - yaml
+
+  bn.js@4.12.5: {}
 
   body-parser@2.4.0(supports-color@8.1.1):
     dependencies:
@@ -23215,11 +23249,11 @@ snapshots:
 
   dotenv@18.0.10: {}
 
-  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)):
+  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
 
-  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261129.1)(@effect/sql-d1@4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-pg@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@effect/sql-sqlite-do@4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea)))(@electric-sql/pglite@0.3.15)(@types/sql.js@1.4.11)(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(expo-sqlite@58.0.18(12503aa6a87574a36af5c410483c6fdb))(pg@8.23.1)(sql.js@1.15.0)(typebox@1.3.27)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261129.1
       '@effect/sql-d1': 4.2.1(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))
@@ -23231,6 +23265,7 @@ snapshots:
       expo-sqlite: 58.0.18(12503aa6a87574a36af5c410483c6fdb)
       pg: 8.23.1
       sql.js: 1.15.0
+      typebox: 1.3.27
       valibot: 1.5.0(typescript@6.0.3)
       zod: 4.6.7
 
@@ -25150,6 +25185,8 @@ snapshots:
       quick-lru: 5.1.1
       resolve-alpn: 1.2.1
 
+  http_ece@1.2.1: {}
+
   https-proxy-agent@7.0.6(supports-color@8.1.1):
     dependencies:
       agent-base: 7.1.4
@@ -26528,6 +26565,8 @@ snapshots:
   mimic-response@1.0.1: {}
 
   mimic-response@3.1.0: {}
+
+  minimalistic-assert@1.0.1: {}
 
   minimatch@10.2.6:
     dependencies:
@@ -29122,7 +29161,7 @@ snapshots:
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 
-  unstorage@1.17.5(@vercel/functions@3.12.0(ws@8.22.0))(aws4fetch@1.0.20):
+  unstorage@1.17.5(@vercel/functions@3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0))(aws4fetch@1.0.20):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -29133,7 +29172,7 @@ snapshots:
       ofetch: 1.5.1
       ufo: 1.6.4
     optionalDependencies:
-      '@vercel/functions': 3.12.0(ws@8.22.0)
+      '@vercel/functions': 3.12.0(@aws-sdk/credential-provider-web-identity@3.973.2)(ws@8.22.0)
       aws4fetch: 1.0.20
 
   unzipper@0.12.5:
@@ -29409,6 +29448,16 @@ snapshots:
       defaults: 1.0.4
 
   web-namespaces@2.0.1: {}
+
+  web-push@4.0.0(supports-color@8.1.1):
+    dependencies:
+      asn1.js: 5.4.1
+      http_ece: 1.2.1
+      https-proxy-agent: 9.1.0(supports-color@8.1.1)
+      jws: 4.0.1
+    transitivePeerDependencies:
+      - kerberos
+      - supports-color
 
   web-streams-polyfill@3.3.3: {}
 
