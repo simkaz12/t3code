@@ -6625,96 +6625,16 @@
   "eb1790e015a8b351": ["+", ["percent"], "% 即将重置"],
   "8e371011c030c973": [["duration"], " 后 +", ["percent"], "%"],
   "69b9a667f6add019": [["source"], "中的引用"],
-  "7b9cd40a6bd6ddd9": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已提议 ", ["count"], " 条记忆"]
-      }
-    ]
-  ],
-  "8b8b590f6f00b651": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试提议 ", ["count"], " 条记忆"]
-      }
-    ]
-  ],
-  "876cdcc98df3370a": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已搜索记忆 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "580b4ed8d486fd77": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试搜索记忆 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "5a01c43c3c896f64": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已读取 ", ["count"], " 条记忆"]
-      }
-    ]
-  ],
-  "33393ebad3495e96": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试读取 ", ["count"], " 条记忆"]
-      }
-    ]
-  ],
-  "529fdf2b9d8e3973": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已认领 ", ["count"], " 个缺陷"]
-      }
-    ]
-  ],
-  "baa2c8ecaf3858d2": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试认领 ", ["count"], " 个缺陷"]
-      }
-    ]
-  ],
-  "8a3c3aae0cb6083f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已释放 ", ["count"], " 个缺陷"]
-      }
-    ]
-  ],
-  "7c98fd8d4ef9856f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试释放 ", ["count"], " 个缺陷"]
-      }
-    ]
-  ],
+  "7b9cd40a6bd6ddd9": [["count", "plural", { "other": ["已提议 ", ["count"], " 条记忆"] }]],
+  "8b8b590f6f00b651": [["count", "plural", { "other": ["尝试提议 ", ["count"], " 条记忆"] }]],
+  "876cdcc98df3370a": [["count", "plural", { "other": ["已搜索记忆 ", ["count"], " 次"] }]],
+  "580b4ed8d486fd77": [["count", "plural", { "other": ["尝试搜索记忆 ", ["count"], " 次"] }]],
+  "5a01c43c3c896f64": [["count", "plural", { "other": ["已读取 ", ["count"], " 条记忆"] }]],
+  "33393ebad3495e96": [["count", "plural", { "other": ["尝试读取 ", ["count"], " 条记忆"] }]],
+  "529fdf2b9d8e3973": [["count", "plural", { "other": ["已认领 ", ["count"], " 个缺陷"] }]],
+  "baa2c8ecaf3858d2": [["count", "plural", { "other": ["尝试认领 ", ["count"], " 个缺陷"] }]],
+  "8a3c3aae0cb6083f": [["count", "plural", { "other": ["已释放 ", ["count"], " 个缺陷"] }]],
+  "7c98fd8d4ef9856f": [["count", "plural", { "other": ["尝试释放 ", ["count"], " 个缺陷"] }]],
   "2e182e1dd9e7b058": "无法移除 UnifiedPush 提醒",
   "cc3ac67d03fcf7b8": "无法与主机确认移除。请重试，或仍然移除并在主机上手动撤销此配对。",
   "6834025c038f028b": "仍然移除",

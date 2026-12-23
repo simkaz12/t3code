@@ -7521,106 +7521,16 @@
   "0bbbf11cb77ddc50": [
     ["status", "select", { "completed": "Buscó herramientas de T3", "declined": "Se rechazó buscar herramientas de T3", "failed": "No se pudieron buscar herramientas de T3", "inProgress": "Buscando herramientas de T3", "other": "Buscando herramientas de T3", "stopped": "Se dejó de buscar herramientas de T3" }]
   ],
-  "7b9cd40a6bd6ddd9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Propuso ", ["count"], " recuerdo"],
-        "other": ["Propuso ", ["count"], " recuerdos"]
-      }
-    ]
-  ],
-  "8b8b590f6f00b651": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó proponer ", ["count"], " recuerdo"],
-        "other": ["Intentó proponer ", ["count"], " recuerdos"]
-      }
-    ]
-  ],
-  "876cdcc98df3370a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Buscó en la memoria ", ["count"], " vez"],
-        "other": ["Buscó en la memoria ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "580b4ed8d486fd77": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó buscar en la memoria ", ["count"], " vez"],
-        "other": ["Intentó buscar en la memoria ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "5a01c43c3c896f64": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Leyó ", ["count"], " recuerdo"],
-        "other": ["Leyó ", ["count"], " recuerdos"]
-      }
-    ]
-  ],
-  "33393ebad3495e96": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó leer ", ["count"], " recuerdo"],
-        "other": ["Intentó leer ", ["count"], " recuerdos"]
-      }
-    ]
-  ],
-  "529fdf2b9d8e3973": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tomó ", ["count"], " defecto"],
-        "other": ["Tomó ", ["count"], " defectos"]
-      }
-    ]
-  ],
-  "baa2c8ecaf3858d2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó tomar ", ["count"], " defecto"],
-        "other": ["Intentó tomar ", ["count"], " defectos"]
-      }
-    ]
-  ],
-  "8a3c3aae0cb6083f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Liberó ", ["count"], " defecto"],
-        "other": ["Liberó ", ["count"], " defectos"]
-      }
-    ]
-  ],
-  "7c98fd8d4ef9856f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó liberar ", ["count"], " defecto"],
-        "other": ["Intentó liberar ", ["count"], " defectos"]
-      }
-    ]
-  ],
+  "7b9cd40a6bd6ddd9": [["count", "plural", { "one": ["Propuso ", ["count"], " recuerdo"], "other": ["Propuso ", ["count"], " recuerdos"] }]],
+  "8b8b590f6f00b651": [["count", "plural", { "one": ["Intentó proponer ", ["count"], " recuerdo"], "other": ["Intentó proponer ", ["count"], " recuerdos"] }]],
+  "876cdcc98df3370a": [["count", "plural", { "one": ["Buscó en la memoria ", ["count"], " vez"], "other": ["Buscó en la memoria ", ["count"], " veces"] }]],
+  "580b4ed8d486fd77": [["count", "plural", { "one": ["Intentó buscar en la memoria ", ["count"], " vez"], "other": ["Intentó buscar en la memoria ", ["count"], " veces"] }]],
+  "5a01c43c3c896f64": [["count", "plural", { "one": ["Leyó ", ["count"], " recuerdo"], "other": ["Leyó ", ["count"], " recuerdos"] }]],
+  "33393ebad3495e96": [["count", "plural", { "one": ["Intentó leer ", ["count"], " recuerdo"], "other": ["Intentó leer ", ["count"], " recuerdos"] }]],
+  "529fdf2b9d8e3973": [["count", "plural", { "one": ["Tomó ", ["count"], " defecto"], "other": ["Tomó ", ["count"], " defectos"] }]],
+  "baa2c8ecaf3858d2": [["count", "plural", { "one": ["Intentó tomar ", ["count"], " defecto"], "other": ["Intentó tomar ", ["count"], " defectos"] }]],
+  "8a3c3aae0cb6083f": [["count", "plural", { "one": ["Liberó ", ["count"], " defecto"], "other": ["Liberó ", ["count"], " defectos"] }]],
+  "7c98fd8d4ef9856f": [["count", "plural", { "one": ["Intentó liberar ", ["count"], " defecto"], "other": ["Intentó liberar ", ["count"], " defectos"] }]],
   "2e182e1dd9e7b058": "No se pudieron quitar las alertas de UnifiedPush",
   "cc3ac67d03fcf7b8": "No se pudo confirmar la eliminación con el host. Vuelve a intentarlo, o elimina de todos modos y revoca este emparejamiento manualmente en el host.",
   "6834025c038f028b": "Eliminar de todos modos",
@@ -7643,27 +7553,16 @@
   "d1314eb2102b93e8": "Registrado",
   "8fdc37f9c506a56c": "No se pudo actualizar UnifiedPush",
   "e4fb4ec85a3ffd56": "Permiso de notificaciones no disponible",
-  "7bb3141b0d82fef1": [
-    "Permite las notificaciones de ",
-    ["product"],
-    " en los Ajustes de Android."
-  ],
+  "7bb3141b0d82fef1": ["Permite las notificaciones de ", ["product"], " en los Ajustes de Android."],
   "a8b3589a006f9b7e": "UnifiedPush",
   "44a2525cc720bbf9": "Recibe alertas de los entornos compatibles emparejados directamente con este teléfono.",
   "62a827437ac8f8f7": "Permitir notificaciones",
   "4ca46212a4be971a": ["Eliminando el registro de ", ["product"]],
   "9974cbe04d16dfd2": ["Reintentar la eliminación de ", ["product"]],
-  "6ee83805f2f17301": [
-    ["product"],
-    " puede seguir enviando alertas a través de Firebase hasta que la eliminación se complete."
-  ],
+  "6ee83805f2f17301": [["product"], " puede seguir enviando alertas a través de Firebase hasta que la eliminación se complete."],
   "5a0edae1458978bb": "Distribuidor",
   "56b7024ec07938fb": "Instala ntfy, configura su servidor predeterminado con tu servidor ntfy privado y vuelve aquí.",
-  "3d80f6b794c279a4": [
-    "Configura el distribuidor seleccionado para usar el servidor ntfy configurado en tu host de ",
-    ["product"],
-    "."
-  ],
+  "3d80f6b794c279a4": ["Configura el distribuidor seleccionado para usar el servidor ntfy configurado en tu host de ", ["product"], "."],
   "387d18a8456a5336": "Distribuidor no disponible",
   "aab6b4938e442b1b": "Comprueba que el distribuidor esté instalado.",
   "e1f22c4424ae9683": "Empareja un entorno mediante una conexión directa.",
