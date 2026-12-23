@@ -4,7 +4,7 @@ import { T } from "gt-react";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 
-import { useAssetUrlState } from "~/assets/assetUrls";
+import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { Spinner } from "~/components/ui/spinner";
 
@@ -47,7 +47,7 @@ export function WorkspaceImagePreview(props: {
       : media;
   const refreshRevision = props.refreshRevision ?? 0;
   const assetRevision = withRefreshRevision(props.workspaceMutationId, refreshRevision);
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
+  const { assetUrl } = useOpenAssetUrlState(props.environmentId, resource, assetRevision);
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   // An explicit refresh must retry a failed image even when the file hasn't changed.
   const revision = withRefreshRevision(fileRevision ?? props.workspaceMutationId, refreshRevision);
