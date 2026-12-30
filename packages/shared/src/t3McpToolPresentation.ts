@@ -95,11 +95,6 @@ export type T3McpToolSummaryAction =
   | "device"
   | "html-preview"
   | "html-render"
-  | "memory-propose"
-  | "memory-recall"
-  | "memory-get"
-  | "memory-take"
-  | "memory-release"
   | "send-to-user"
   | "feedback"
   | "tool-search";
@@ -490,12 +485,6 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
-  memory_propose: tool(["Propose", "Proposing", "Proposed", "a memory"], "memory-propose"),
-  memory_answer: tool(["Answer", "Answering", "Answered", "a held memory"], "memory-propose"),
-  memory_recall: tool(["Search", "Searching", "Searched", "memory"], "memory-recall"),
-  memory_get: tool(["Read", "Reading", "Read", "a memory"], "memory-get"),
-  memory_take: tool(["Take", "Taking", "Took", "a defect"], "memory-take"),
-  memory_release: tool(["Release", "Releasing", "Released", "a defect"], "memory-release"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
   t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
   tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),

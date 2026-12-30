@@ -2702,6 +2702,7 @@ export function threadShellFromProjection(
     autoSettleDisabledAt: projection.thread.autoSettleDisabledAt ?? null,
     pinOrderKey: projection.thread.pinOrderKey ?? null,
     ...(projection.thread.group ? { group: projection.thread.group } : {}),
+    ...(projection.thread.role === undefined ? {} : { role: projection.thread.role }),
     ...(projection.thread.tags?.length ? { tags: projection.thread.tags } : {}),
     ...(projection.thread.toolOverrides === undefined
       ? {}
@@ -2711,7 +2712,6 @@ export function threadShellFromProjection(
     titleRegeneration: projection.thread.titleRegeneration ?? null,
     lastTitleRegeneration: projection.thread.lastTitleRegeneration ?? null,
     limitRecovery: projection.thread.limitRecovery ?? null,
-    harvest: projection.thread.harvest ?? null,
     deletedAt: projection.thread.deletedAt,
   };
 }
@@ -2986,6 +2986,7 @@ function shellFromState(input: {
     autoSettleDisabledAt: input.state.thread.autoSettleDisabledAt ?? null,
     pinOrderKey: input.state.thread.pinOrderKey ?? null,
     ...(input.state.thread.group ? { group: input.state.thread.group } : {}),
+    ...(input.state.thread.role === undefined ? {} : { role: input.state.thread.role }),
     ...(input.state.thread.tags?.length ? { tags: input.state.thread.tags } : {}),
     ...(input.state.thread.toolOverrides === undefined
       ? {}
@@ -2995,7 +2996,6 @@ function shellFromState(input: {
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
     lastTitleRegeneration: input.state.thread.lastTitleRegeneration ?? null,
     limitRecovery: input.state.thread.limitRecovery ?? null,
-    harvest: input.state.thread.harvest ?? null,
     deletedAt: input.state.thread.deletedAt,
   };
 }

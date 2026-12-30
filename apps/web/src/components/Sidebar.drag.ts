@@ -37,7 +37,7 @@ const endsSection = (item: SidebarListItem) =>
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
  * taller than the room it has to travel. So its leading edge picks the slot: the top edge on the
  * way up, the bottom edge on the way down. Crossing the middle of a row moves the block past it.
- * The block stays in its section, and its own members are not targets.
+ * This picks a slot in the block's own section, and its own members are not targets.
  */
 function groupDragOver(
   items: readonly SidebarListItem[],
@@ -133,8 +133,11 @@ export function createSidebarCollisionDetection(
       validity.set(id, known);
       return known;
     };
-    if (items && source?.kind === "group")
-      return [{ id: groupDragOver(items, source, args, valid) }];
+    const overOwnSection = (heading: Extract<Row, { kind: "group" }>) => [
+      { id: groupDragOver(items!, heading, args, valid) },
+    ];
+    if (items && source?.kind === "group" && (source.main === undefined || !boundary))
+      return overOwnSection(source);
     if (items && pointer && boundary && source && divider >= 0) {
       section ??= source.section === "pinned" ? "pinned" : "active";
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
@@ -151,12 +154,15 @@ export function createSidebarCollisionDetection(
           : args.droppableContainers
               .find((container) => container.id === shelfId)
               ?.node.current?.getBoundingClientRect().top;
+      const aboveShelves = shelfTop !== undefined && pointer.y < shelfTop;
+      if (source.kind === "group" && source.section === section && aboveShelves)
+        return overOwnSection(source);
       // The divider itself is a slot on the far side of the source.
       const firstActive = divider + (source.section === "pinned" ? 0 : 1);
       const from = section === "pinned" ? 0 : firstActive;
       const fromShelf = source.section === "settled" || source.section === "snoozed";
       const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
-      if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
+      if (section === "pinned" || aboveShelves) {
         const y = collisionRect.top + collisionRect.height / 2;
         let distance = Infinity;
         for (let i = from; i < to; i++) {
@@ -258,6 +264,8 @@ export function createSidebarSortingStrategy(input: {
     const ranks = new Map(order.map((key, index) => [key, index]));
     const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
     // The settled order has no headings. There, a thread that sorts first in a group goes above it.
+    const headed = active.kind === "group" && active.main !== undefined;
+    const settles = headed && target.section === "settled";
     let index = group.findIndex(
       (item) =>
         (ranks.get(item.key) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,
@@ -266,9 +274,9 @@ export function createSidebarSortingStrategy(input: {
     if (target.section === "settled" && heading?.kind === "group" && heading.group !== target.group)
       index -= 1;
     group.splice(
-      index < 0 ? group.length : index,
+      settles ? 0 : index < 0 ? group.length : index,
       0,
-      ...block.flatMap((item) =>
+      ...(settles && !input.settledExpanded ? [] : block).flatMap((item) =>
         item.kind === "thread" && item.hidden ? [] : [{ ...item, section: target.section }],
       ),
     );
@@ -328,9 +336,9 @@ export function createSidebarSortingStrategy(input: {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;
       }
-      // A group drag shows no drop hints, so its placeholders keep their empty height.
+      // A drag of a group with no main shows no drop hints, so its placeholders keep their empty height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
-        ? active.kind === "group"
+        ? active.kind === "group" && !headed
           ? (rect?.height ?? 0)
           : slimHeight
         : moved

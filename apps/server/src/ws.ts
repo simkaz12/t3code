@@ -18,7 +18,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
 import { listAgentTools } from "./mcp/resolveAgentTools.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
-import * as MemoryProposalPoller from "./memory/MemoryProposalPoller.ts";
 import { CanRememberProjectApproval } from "./orchestration-v2/CommandPolicy.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
@@ -208,7 +207,6 @@ import {
   ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
   ProjectionStoreThreadNotFoundError,
 } from "./orchestration-v2/ProjectionStore.ts";
-import * as ProjectionStoreV2 from "./orchestration-v2/ProjectionStore.ts";
 import {
   coalesceLiveUpdatedEvents,
   coalesceThreadLiveStream,
@@ -3488,10 +3486,6 @@ const layerWsRpc = (
         const usage = yield* UsageService.UsageService;
         const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
         const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
-        const memoryProposalPoller = Option.getOrElse(
-          yield* Effect.serviceOption(MemoryProposalPoller.MemoryProposalPoller),
-          () => MemoryProposalPoller.unavailable,
-        );
         const repositoryIdentityResolver =
           yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const agentSessionScanner = yield* AgentSessionScanner.AgentSessionScanner;
@@ -4690,12 +4684,6 @@ const layerWsRpc = (
             unifiedPushSubscriptions.upsert(currentSessionId, input),
           [WS_METHODS.unifiedPushRemoveSubscription]: () =>
             unifiedPushSubscriptions.remove(currentSessionId),
-          [WS_METHODS.memorySubscribeProposals]: () => memoryProposalPoller.stream,
-          [WS_METHODS.memoryApprove]: (input) => memoryProposalPoller.approve(input),
-          [WS_METHODS.memoryReject]: (input) => memoryProposalPoller.reject(input),
-          [WS_METHODS.memoryReinforce]: (input) => memoryProposalPoller.reinforce(input),
-          [WS_METHODS.memoryGetSettings]: () => memoryProposalPoller.getSettings(),
-          [WS_METHODS.memoryUpdateSettings]: (input) => memoryProposalPoller.updateSettings(input),
           [WS_METHODS.sourceControlPublishRepository]: (input) =>
             sourceControlRepositories.publishRepository(input).pipe(
               // A failed push still leaves the new remote added.
@@ -5290,10 +5278,6 @@ export const layer = Layer.unwrap(
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
-    const memoryProposals = Context.get(
-      yield* Layer.build(MemoryProposalPoller.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
-      MemoryProposalPoller.MemoryProposalPoller,
-    );
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -5347,9 +5331,6 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
-              Layer.provide(
-                Layer.succeed(MemoryProposalPoller.MemoryProposalPoller, memoryProposals),
-              ),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

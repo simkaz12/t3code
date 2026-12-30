@@ -47,6 +47,7 @@ import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { threadCardLines } from "../home/ThreadListRow.tsx";
+import { THREAD_ROLE_ICONS } from "../home/ThreadRowLines.tsx";
 import { SettingsPage } from "./controls.tsx";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
@@ -175,6 +176,11 @@ function HeightChoiceCard(props: {
     </Pressable>
   );
 }
+
+const CHIP_ICONS: Partial<Record<SidebarRowToken["id"], string>> = {
+  role: THREAD_ROLE_ICONS.main,
+  model: "cpu",
+};
 
 function tokenShortLabel(token: SidebarRowToken, m: MessageResolver): string {
   const entry = SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id);
@@ -529,6 +535,9 @@ export function ThreadRowsScreen() {
                             borderColor: theme.borderSubtle,
                           }}
                         >
+                          {CHIP_ICONS[token.id] === undefined ? null : (
+                            <Icon name={CHIP_ICONS[token.id]!} size={13} color={theme.secondary} />
+                          )}
                           <Text
                             fontSize={13}
                             fontWeight="medium"

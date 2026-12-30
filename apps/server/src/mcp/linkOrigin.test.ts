@@ -750,6 +750,11 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         title: "Renamed from the desk",
       });
       assert.equal(renamed.isError, false, JSON.stringify(renamed.content));
+      for (const role of ["rew", null] as const) {
+        const updated = yield* call(trusted, "t3_thread_update", { threadId: users, role });
+        assert.equal(updated.isError, false, JSON.stringify(updated.content));
+        assert.strictEqual((yield* projections.getThreadShell(users))?.role, role);
+      }
       for (const [name, args] of [
         ["t3_project_update", { projectId, title: "The desk's now" }],
         ["t3_project_create", { title: "t3code-desk", workspaceRoot: newProjectRoot }],

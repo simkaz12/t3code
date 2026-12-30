@@ -3860,6 +3860,7 @@ const make = Effect.gen(function* () {
                   projectId: parent.thread.projectId,
                   title,
                   ...(request.title?.trim() ? { titleRenamed: true } : {}),
+                  ...(request.role === undefined ? {} : { role: request.role }),
                   modelSelection: target.modelSelection,
                   runtimeMode,
                   interactionMode,

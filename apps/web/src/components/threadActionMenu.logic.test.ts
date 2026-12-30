@@ -85,6 +85,59 @@ describe("buildThreadActionMenuItems", () => {
 });
 
 describe("buildSidebarThreadMenuItems", () => {
+  it("offers Set role only where the environment stores roles, with the current one checked", () => {
+    const state = { ...baseState, grouped: false, confirmsDelete: true };
+    const roleMenu = (items: ReadonlyArray<ContextMenuItem>) =>
+      items.find((item) => item.id === "set-role");
+
+    expect(roleMenu(buildSidebarThreadMenuItems(state))).toBeUndefined();
+    const menu = roleMenu(buildSidebarThreadMenuItems({ ...state, role: "do" }));
+    expect(menu?.children?.map((child) => [child.label, child.checked])).toEqual([
+      ["main", false],
+      ["ex", false],
+      ["do", true],
+      ["rew", false],
+      ["none", false],
+    ]);
+    expect(
+      roleMenu(buildSidebarThreadMenuItems({ ...state, role: null, canOperate: false }))?.disabled,
+    ).toBe(true);
+  });
+
+  it("keeps New thread in group open when main's machine is read-only", () => {
+    const items = buildSidebarThreadMenuItems({
+      ...baseState,
+      canOperate: false,
+      canTriage: false,
+      grouped: true,
+      confirmsDelete: true,
+      group: { canEdit: false, destinations: [{ label: "Writable", detail: null }] },
+    });
+    const group = items.find((item) => item.id === "thread-group");
+
+    expect(group?.disabled).toBeFalsy();
+    expect(group?.children?.map((item) => [item.id, item.disabled === true])).toEqual([
+      ["thread-group:new-thread", false],
+      ["thread-group:edit", true],
+      ["thread-group:dissolve", true],
+    ]);
+  });
+
+  it.each([true, false])(
+    "gates main's own Pin by the permission of every thread it pins (%s)",
+    (permitted) => {
+      const items = buildSidebarThreadMenuItems({
+        ...baseState,
+        canOperate: !permitted,
+        grouped: true,
+        confirmsDelete: true,
+        permitted: { pin: permitted },
+      });
+
+      expect(items.find((item) => item.id === "pin")?.disabled === true).toBe(!permitted);
+    },
+  );
+
   it("keeps guest sharing, copying and triage open to read-only clients", () => {
     const items = buildSidebarThreadMenuItems({
       ...baseState,

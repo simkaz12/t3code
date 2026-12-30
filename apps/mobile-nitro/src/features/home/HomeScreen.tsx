@@ -219,6 +219,7 @@ type Rows = {
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
   thread: ThreadRowData;
   threadGroup: ThreadRowData;
+  threadGroupMain: ThreadRowData;
   threadSlim: ThreadRowData;
   pending: {
     readonly task: PendingTask;
@@ -272,6 +273,7 @@ const chatRenderers: ListRenderers<Rows> = {
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
   threadGroup: ({ item }) => <ThreadListRow {...item.data} />,
+  threadGroupMain: ({ item }) => <ThreadListRow {...item.data} />,
   threadSlim: ({ item }) => <ThreadListRow {...item.data} />,
   pending: ({ item }) => (
     <PendingTaskRow
@@ -362,6 +364,7 @@ function measureChatRows(
     group: measured("group"),
     thread: measured("thread"),
     threadGroup: measured("threadGroup"),
+    threadGroupMain: measured("threadGroupMain"),
     threadSlim: measured("threadSlim"),
     pending: measured("pending"),
     projectFolder: measured("projectFolder"),
@@ -386,7 +389,8 @@ const sameThreadRow = (left: { data: ThreadRowData }, right: { data: ThreadRowDa
 
 function threadRowCellType(
   item: ThreadListThreadRow["item"],
-): "thread" | "threadGroup" | "threadSlim" {
+): "thread" | "threadGroup" | "threadGroupMain" | "threadSlim" {
+  if (item.groupHeading !== undefined) return "threadGroupMain";
   if (item.outline !== undefined) return "threadGroup";
   return item.variant === "slim" ? "threadSlim" : "thread";
 }
@@ -405,6 +409,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane,
   thread: sameThreadRow,
   threadGroup: sameThreadRow,
+  threadGroupMain: sameThreadRow,
   threadSlim: sameThreadRow,
   pending: (left, right) =>
     left.data.task === right.data.task &&
@@ -1462,15 +1467,37 @@ function ChatsContent() {
         : [];
     const listRows: ListItem<Rows>[] = [];
     let includesThread = false;
+    const groupAccess = (heading: ThreadListGroupHeading) => ({
+      ...threadGroupHeadingPermissions({
+        heading,
+        canOperate: (id) => operateScopes.get(id)?.canOperate === true,
+        canTriage: (id) => operateScopes.get(id)?.denied !== true,
+        pinningEnvironmentIds: listEnvironments.pinningEnvironmentIds,
+        settlementEnvironmentIds,
+        snoozeEnvironmentIds,
+      }),
+      snoozePresetSettings: listEnvironments.snoozePresetsByEnvironmentId.get(
+        heading.environmentIds[0]!,
+      ),
+    });
     for (const entry of items) {
       if (entry.type === "list-thread") {
         includesThread = true;
+        const heading = entry.item.groupHeading;
         listRows.push({
           type: threadRowCellType(entry.item),
           key: entry.key,
           data: {
             item: entry,
             context: contextFor(entry),
+            ...(heading
+              ? {
+                  groupMain: {
+                    canEdit: groupAccess(heading).canEdit,
+                    onToggle: () => toggleThreadGroup(heading),
+                  },
+                }
+              : {}),
             jumpHint: jumpHintByKey?.get(entry.key),
           },
         });
@@ -1481,17 +1508,7 @@ function ChatsContent() {
           data: {
             heading: entry.heading,
             sharedWakeLabelText: entry.sharedWakeLabelText,
-            ...threadGroupHeadingPermissions({
-              heading: entry.heading,
-              canOperate: (id) => operateScopes.get(id)?.canOperate === true,
-              canTriage: (id) => operateScopes.get(id)?.denied !== true,
-              pinningEnvironmentIds: listEnvironments.pinningEnvironmentIds,
-              settlementEnvironmentIds,
-              snoozeEnvironmentIds,
-            }),
-            snoozePresetSettings: listEnvironments.snoozePresetsByEnvironmentId.get(
-              entry.heading.environmentIds[0]!,
-            ),
+            ...groupAccess(entry.heading),
             sidebarPane: inSidebar,
             onToggle: () => toggleThreadGroup(entry.heading),
           },

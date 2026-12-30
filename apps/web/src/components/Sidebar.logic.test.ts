@@ -38,6 +38,7 @@ import {
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  activeSortKeys,
   activeThreadSortKey,
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
@@ -686,6 +687,62 @@ describe("Working shelf (beta)", () => {
         expect(listed.map(({ key }) => key)).toEqual(target.activeOrder);
       });
 
+      const headed: readonly SidebarListItem[] = [
+        marker("pinned-divider"),
+        { kind: "group", key: "heading:G", section: "active", group: "G", main: "g1" },
+        member("g1", "G", true),
+        member("g2", "G"),
+        member("g3", "G"),
+        row("a", "active"),
+      ];
+
+      it.each([
+        { name: "an outside thread on main from above", drag: "a", order: "g1 a g2 g3" },
+        { name: "a member on main", drag: "g3", order: "g1 g3 g2 a" },
+      ])("never drops $name between the heading and main", ({ drag, order }) => {
+        const items = drag === "a" ? [headed[0]!, headed[5]!, ...headed.slice(1, 5)] : headed;
+        const target = resolveSidebarDropTarget(items, drag, "heading:G")!;
+
+        expect(target.group).toBe("G");
+        expect(target.activeOrder.join(" ")).toBe(order);
+      });
+
+      it("lets only a group with a main leave its section", () => {
+        const sectionOf = (items: readonly SidebarListItem[], drag: string, over: string) =>
+          resolveSidebarDropTarget(items, drag, over)?.section ?? null;
+        const items: readonly SidebarListItem[] = [
+          marker("pinned-header"),
+          ...headed,
+          marker("settled-header"),
+        ];
+        const headless = items.map((item) =>
+          item.kind === "group"
+            ? { kind: item.kind, key: item.key, section: item.section, group: item.group }
+            : item,
+        );
+        const pinned = sidebarMarkerId("pinned-header");
+        const settled = sidebarMarkerId("settled-header");
+
+        expect(sectionOf(items, "heading:G", pinned)).toBe("pinned");
+        expect(sectionOf(items, "heading:G", settled)).toBe("settled");
+        expect(sectionOf(headless, "heading:G", pinned)).toBeNull();
+        expect(sectionOf(headless, "heading:G", settled)).toBeNull();
+        expect(sectionOf(items, "g2", settled)).toBe("settled");
+
+        const lifted: readonly SidebarListItem[] = [
+          marker("pinned-header"),
+          ...headed
+            .slice(1, 5)
+            .map((item) =>
+              item.kind === "marker" ? item : { ...item, section: "pinned" as const },
+            ),
+          marker("pinned-divider"),
+          row("a", "active"),
+        ];
+        expect(sectionOf(lifted, "heading:G", "a")).toBeNull();
+        expect(sectionOf(lifted, "heading:G", sidebarMarkerId("pinned-divider"))).toBe("active");
+      });
+
       it("drops at the visible edges of a collapsed group that shows only the open thread", () => {
         const collapsed = (open: string): readonly SidebarListItem[] => [
           marker("pinned-divider"),
@@ -852,6 +909,277 @@ describe("Working shelf (beta)", () => {
         });
         // A drop on its own row moves nothing, so it pins nothing.
         expect(drop("u2", "u2")).toEqual({ order: "p1 g1 g2 u1 u2 g1b", wrote: [] });
+      });
+
+      /** Drops `drag` on `over` in group G, whose main m lists first, and sorts the result. */
+      const dropInHeadedGroup = (
+        section: "pinned" | "active",
+        keys: Record<string, string | null>,
+        drag: string,
+        over: string,
+      ) => {
+        const threads = Object.entries(keys).map(([id, key], index) => {
+          const groups: Record<string, string | null> = {
+            a: section === "active" ? "A" : null,
+            z: section === "active" ? "Z" : null,
+            x: null,
+          };
+          const group = id in groups ? groups[id]! : "G";
+          return {
+            id,
+            createdAt: `2026-03-09T0${index}:00:00.000Z`,
+            pinnedAt: section === "pinned" && key !== null ? "2026-03-10T00:00:00.000Z" : null,
+            pinOrderKey: section === "pinned" ? key : null,
+            activeOrderKey: section === "active" ? key : null,
+            role: id === "m" ? ("main" as const) : null,
+            group: group === null ? null : { id: group, name: group },
+          };
+        });
+        const list = (rows: typeof threads) => {
+          if (section === "active") {
+            return adjacentGroupMembers(sortActiveThreadsByOrderKey(rows), true);
+          }
+          const pinned = rows.filter((entry) => entry.pinnedAt !== null);
+          placePinnedGroups(
+            pinned,
+            rows.filter((entry) => entry.pinnedAt === null),
+          );
+          return adjacentGroupMembers(sortPinnedThreadsByOrderKey(pinned));
+        };
+        const listed = list(threads);
+        const ids = listed.map((entry) => entry.id);
+        const items = listed.flatMap((entry, index): SidebarListItem[] => {
+          const group = entry.group?.id;
+          if (group === undefined) return [row(entry.id, section)];
+          const item: SidebarListItem = {
+            kind: "thread",
+            key: entry.id,
+            section,
+            group,
+            ...(entry.id === "m" ? { hidden: true as const } : {}),
+          };
+          if (listed[index - 1]?.group?.id === group) return [item];
+          const heading = { kind: "group", key: `heading:${group}`, section, group } as const;
+          return [{ ...heading, ...(group === "G" ? { main: "m" } : {}) }, item];
+        });
+        const start = marker(section === "pinned" ? "pinned-header" : "pinned-divider");
+        const target = resolveSidebarDropTarget([start, ...items], drag, over)!;
+        const activeKeys = activeSortKeys(threads);
+        const plan = planSidebarThreadDrop({
+          activeKey: drag,
+          activeSection: ids.includes(drag) && keys[drag] !== null ? section : "active",
+          target,
+          pinnedOrder: ids,
+          activeOrder: ids,
+          pinnedKeysById: new Map(threads.map((entry) => [entry.id, entry.pinOrderKey])),
+          activeKeysById: new Map(threads.map((entry) => [entry.id, activeKeys.get(entry)!])),
+          reorderableKeys: new Set(ids),
+        });
+        const writes = new Map(
+          (plan.kind === "reorder-pinned" || plan.kind === "move-active"
+            ? plan.assignments
+            : plan.kind === "pin" && plan.orderKey !== undefined
+              ? [{ id: drag, orderKey: plan.orderKey }, ...plan.extraAssignments]
+              : []
+          ).map(({ id, orderKey }) => [id, orderKey]),
+        );
+        const dropped = threads.map((entry) => {
+          const key = writes.get(entry.id);
+          const written =
+            key === undefined
+              ? entry
+              : section === "pinned"
+                ? { ...entry, pinnedAt: "2026-03-11T00:00:00.000Z", pinOrderKey: key }
+                : { ...entry, activeOrderKey: key };
+          if (entry.id !== drag) return written;
+          const group = target.group === null ? null : { id: target.group, name: target.group };
+          return { ...written, group };
+        });
+        return {
+          listed: list(dropped)
+            .map((entry) => entry.id)
+            .join(" "),
+          shown: (section === "pinned" ? target.pinnedOrder : target.activeOrder).join(" "),
+          wrote: [...writes.keys()].sort().join(" "),
+        };
+      };
+
+      it.each(
+        [
+          {
+            name: "a helper below another, main unpinned",
+            keys: { m: null },
+            drag: "h1",
+            over: "h2",
+            order: "a m h2 h1 h3 z",
+          },
+          {
+            name: "the first helper to the end, main unpinned",
+            keys: { m: null },
+            drag: "h1",
+            over: "h3",
+            order: "a m h2 h3 h1 z",
+          },
+          {
+            name: "the first helper down past a tight neighbour",
+            keys: { m: null, z: "i" },
+            drag: "h1",
+            over: "h2",
+            order: "a m h2 h1 h3 z",
+          },
+          {
+            name: "the first helper out below a tight neighbour",
+            keys: { m: "x", z: "i" },
+            drag: "h1",
+            over: "z",
+            order: "a m h2 h3 z h1",
+          },
+          {
+            name: "a helper under main, main unpinned",
+            keys: { m: null },
+            drag: "h3",
+            over: "h1",
+            order: "a m h3 h1 h2 z",
+          },
+          {
+            name: "a helper under main, main keyed out of order",
+            keys: { m: "x" },
+            drag: "h3",
+            over: "h1",
+            order: "a m h3 h1 h2 z",
+          },
+          {
+            name: "a helper below another, main keyed out of order",
+            keys: { m: "x" },
+            drag: "h1",
+            over: "h2",
+            order: "a m h2 h1 h3 z",
+          },
+          {
+            name: "a helper below another, main holding the group's place",
+            keys: { m: "g" },
+            drag: "h1",
+            over: "h2",
+            order: "a m h2 h1 h3 z",
+          },
+          {
+            name: "a helper below another, only main keyed",
+            keys: { m: "h", h1: null, h2: null, h3: null },
+            drag: "h1",
+            over: "h2",
+            order: "a m h2 h1 h3 z",
+          },
+          {
+            name: "the first helper out below, main unpinned",
+            keys: { m: null },
+            drag: "h1",
+            over: "z",
+            order: "a m h2 h3 z h1",
+          },
+          {
+            name: "the first helper out above, main keyed out of order",
+            keys: { m: "x" },
+            drag: "h1",
+            over: "a",
+            order: "h1 a m h2 h3 z",
+          },
+          {
+            name: "a row in under main, main unpinned",
+            keys: { m: null, x: "w" },
+            drag: "x",
+            over: "h1",
+            order: "a m x h1 h2 h3 z",
+          },
+          {
+            name: "a row in under main, main keyed out of order",
+            keys: { m: "y", x: "w" },
+            drag: "x",
+            over: "h1",
+            order: "a m x h1 h2 h3 z",
+          },
+          {
+            name: "a row in further down, main unpinned",
+            keys: { m: null, x: "w" },
+            drag: "x",
+            over: "h2",
+            order: "a m h1 x h2 h3 z",
+          },
+        ].map((entry) => ({ ...entry, section: "pinned" as const })),
+      )("moves $name in a pinned group with a main", ({ section, keys, drag, over, order }) => {
+        const base: Record<string, string | null> = {
+          a: "f",
+          m: null,
+          h1: "h",
+          h2: "k",
+          h3: "p",
+          z: "t",
+        };
+        const all = { ...base, ...keys };
+
+        expect(dropInHeadedGroup(section, all, drag, over)).toMatchObject({
+          listed: order,
+          shown: order,
+        });
+      });
+
+      it.each([
+        { name: "a helper below another", drag: "h1", over: "h2", order: "a m h2 h1 h3 z x" },
+        { name: "the first helper to the end", drag: "h1", over: "h3", order: "a m h2 h3 h1 z x" },
+        { name: "a helper under main", drag: "h3", over: "h1", order: "a m h3 h1 h2 z x" },
+        { name: "the first helper out below", drag: "h1", over: "x", order: "a m h2 h3 z x h1" },
+        { name: "a row in under main", drag: "x", over: "h1", order: "a m x h1 h2 h3 z" },
+        { name: "a row in further down", drag: "x", over: "h2", order: "a m h1 x h2 h3 z" },
+      ])("moves $name in an Active group with a main", ({ drag, over, order }) => {
+        for (const [main, z] of [
+          [null, "t"],
+          ["y", "t"],
+          ["y", "i"],
+        ] as const) {
+          const keys = { m: main, a: main && "f", h1: "h", h2: "k", h3: "p", z, x: "w" };
+
+          expect(dropInHeadedGroup("active", keys, drag, over)).toMatchObject({
+            listed: order,
+            shown: order,
+          });
+        }
+      });
+
+      it.each([
+        {
+          name: "a pinned group with an unpinned main",
+          section: "pinned" as const,
+          keys: { a: "f", m: null, h1: "h", z: "t" },
+          over: "z",
+          order: "a m z h1",
+        },
+        {
+          name: "a pinned group whose main has a later key",
+          section: "pinned" as const,
+          keys: { a: "f", m: "w", h1: "h", z: "t" },
+          over: "z",
+          order: "a m z h1",
+        },
+        {
+          name: "an Active group whose main has a later key",
+          section: "active" as const,
+          keys: { a: "f", m: "w", h1: "h", z: "t", x: "x" },
+          over: "x",
+          order: "a m z x h1",
+        },
+      ])("drags the only helper out of $name", ({ section, keys, over, order }) => {
+        expect(dropInHeadedGroup(section, keys, "h1", over)).toMatchObject({
+          listed: order,
+          shown: order,
+        });
+      });
+
+      it("pins no other helper while main holds the group's place", () => {
+        const keys = { a: "f", m: "g", h1: "h", h2: null, h3: null, z: "t" };
+
+        expect(dropInHeadedGroup("pinned", keys, "h1", "z")).toMatchObject({
+          listed: "a m h2 h3 z h1",
+          wrote: "h1",
+        });
       });
 
       // regression: the list holds a hidden placeholder before the first Active row. A drop on it

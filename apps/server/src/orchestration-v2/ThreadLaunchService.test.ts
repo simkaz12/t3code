@@ -265,6 +265,7 @@ it.live("bounds concurrent first launches to one thread per command and replays 
         };
         const request = {
           reviewPullRequest,
+          role: "ex" as const,
           ...launchInput({
             command: "command:launch:concurrent",
             message: "Race me",
@@ -297,6 +298,7 @@ it.live("bounds concurrent first launches to one thread per command and replays 
           includeSubagents: false,
         });
         assert.equal(listed.length, 1);
+        assert.equal((yield* threads.getThreadShell(threadId))?.role, "ex");
         const projection = yield* threads.getThreadProjection(threadId);
         assert.deepEqual(projection.thread.pullRequests, [
           {

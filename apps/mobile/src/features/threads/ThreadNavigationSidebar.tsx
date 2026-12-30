@@ -29,6 +29,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
@@ -93,6 +94,7 @@ import { useThreadRowLayout, useThreadSwipes } from "./thread-row-layout";
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
+  threadGroupMainRowProps,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -559,6 +561,17 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     }
     return false;
   };
+  const groupPermissionSources = {
+    canOperate: (id: EnvironmentId) =>
+      rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
+    canTriage: (id: EnvironmentId) => {
+      const permissions = rowPermissionsByEnvironmentId.get(id);
+      return permissions?.canOperateThread === true || permissions?.triageOnly === true;
+    },
+    pinningEnvironmentIds,
+    settlementEnvironmentIds,
+    snoozeEnvironmentIds,
+  };
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     // Pending rows place their own hint, below the section divider they may start with.
     const jumpHint = item.type === "list-pending" ? undefined : jumpHintByKey?.get(item.key);
@@ -640,6 +653,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             groupEnd={item.item.groupEnd}
             groupActive={item.item.groupActive}
             canGroupThreads={rowPermissions.canGroupThreads}
+            canSetThreadRole={rowPermissions.canSetThreadRole}
+            {...threadGroupMainRowProps({
+              heading: item.item.groupHeading,
+              permissions: groupPermissionSources,
+              onToggle: toggleThreadGroup,
+            })}
             threadGroups={listedThreadGroups}
             hasQueuedMessages={item.hasQueuedMessages}
             snoozed={item.item.snoozed}
@@ -708,14 +727,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             sharedWakeLabelText={item.sharedWakeLabelText}
             {...threadGroupHeadingPermissions({
               heading: item.heading,
-              canOperate: (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
-              canTriage: (id) => {
-                const permissions = rowPermissionsByEnvironmentId.get(id);
-                return permissions?.canOperateThread === true || permissions?.triageOnly === true;
-              },
-              pinningEnvironmentIds,
-              settlementEnvironmentIds,
-              snoozeEnvironmentIds,
+              ...groupPermissionSources,
             })}
             snoozePresets={resolvedSnoozePresets.get(item.heading.environmentIds[0]!)}
             snoozePresetSettings={snoozePresetsByEnvironmentId.get(item.heading.environmentIds[0]!)}

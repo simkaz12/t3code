@@ -17,7 +17,7 @@ import { Platform } from "nitro-ui-core";
 import { useRef } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { ContextMenu, type MenuEntry } from "../../ui/ContextMenu.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -100,6 +100,8 @@ const GROUP_MENU_ACTION_IDS = {
   snooze: "group:snooze",
   snoozeCustom: "snooze:custom",
 } as const;
+type GroupSnoozePresets = ReturnType<typeof resolveThreadListSnoozePresets>;
+const NO_GROUP_SNOOZE_PRESETS: GroupSnoozePresets = [];
 const GROUP_HEADER_MIN_HEIGHT = Platform.OS === "android" ? 48 : 44;
 const GROUP_CHEVRON_LAYOUT = { width: 20, alignItems: "flex-start" as const };
 const GROUP_TITLE_LAYOUT = { flex: 1 } as const;
@@ -121,13 +123,7 @@ const GROUP_PRESSABLE_LAYOUT = {
   paddingRight: 4,
 };
 
-/**
- * apps/mobile's ThreadListGroupHeader: toggles a group's rows, and long press or ⋯ pins, settles,
- * snoozes or edits it.
- */
-export function ThreadGroupHeader(props: {
-  readonly heading: ThreadListGroupHeading;
-  readonly sharedWakeLabelText: string | undefined;
+interface ThreadGroupMenuAccess {
   /** Every machine under the heading lets this connection change its threads. */
   readonly canEdit: boolean;
   /** Every machine under the heading supports pinning and lets this connection change threads. */
@@ -138,9 +134,171 @@ export function ThreadGroupHeader(props: {
   readonly canSnooze: boolean;
   /** The snooze presets of the heading's first machine. */
   readonly snoozePresetSettings: ReadonlyArray<SnoozePresetSetting> | undefined;
-  readonly onToggle: () => void;
-  readonly sidebarPane?: boolean;
-}) {
+}
+
+export function threadGroupEditEntries(
+  canEdit: boolean,
+  m: MessageResolver,
+): ReadonlyArray<MenuEntry> {
+  return [
+    {
+      id: GROUP_MENU_ACTION_IDS.edit,
+      title: m(msg("Edit group")),
+      systemImage: "pencil",
+      disabled: !canEdit,
+    },
+    {
+      id: GROUP_MENU_ACTION_IDS.ungroup,
+      title: m(msg("Ungroup threads")),
+      systemImage: "list.bullet.indent",
+      disabled: !canEdit,
+      destructive: true,
+    },
+  ];
+}
+
+function threadGroupMenuSections(
+  heading: ThreadListGroupHeading,
+  access: ThreadGroupMenuAccess,
+  m: MessageResolver,
+) {
+  const settled = heading.section === "settled";
+  const pinned = heading.section === "pinned";
+  const leading: ReadonlyArray<MenuEntry> = [
+    ...(threadGroupPinnable(heading.section)
+      ? [
+          {
+            id: GROUP_MENU_ACTION_IDS.pin,
+            title: pinned ? m(msg("Unpin group")) : m(msg("Pin group")),
+            systemImage: pinned ? "pin.slash" : "pin",
+            disabled: !access.canPin,
+          },
+        ]
+      : []),
+    {
+      id: GROUP_MENU_ACTION_IDS.settle,
+      title: settled ? m(msg("Reopen group")) : m(msg("Settle group")),
+      systemImage: settled ? "arrow.uturn.backward" : "checkmark",
+      disabled: !access.canSettle,
+    },
+  ];
+  const edit = threadGroupEditEntries(access.canEdit, m);
+  const wake: MenuEntry = {
+    id: GROUP_MENU_ACTION_IDS.wake,
+    title: m(msg("Wake group")),
+    systemImage: "clock",
+    disabled: !access.canSnooze,
+  };
+  return { leading, edit, wake };
+}
+
+// The long-press menu lists the snooze presets in a submenu.
+function threadGroupMenu(
+  heading: ThreadListGroupHeading,
+  access: ThreadGroupMenuAccess,
+  m: MessageResolver,
+) {
+  const { leading, edit, wake } = threadGroupMenuSections(heading, access, m);
+  if (heading.section === "snoozed") {
+    return { entries: [...leading, wake, ...edit], presets: NO_GROUP_SNOOZE_PRESETS };
+  }
+  const presets = resolveThreadListSnoozePresets(
+    { secondary: "snooze", now: new Date().toISOString(), presets: access.snoozePresetSettings },
+    m,
+  );
+  const entries: ReadonlyArray<MenuEntry> = [
+    ...leading,
+    {
+      id: GROUP_MENU_ACTION_IDS.snooze,
+      title: m(msg("Snooze group")),
+      systemImage: "clock",
+      disabled: !access.canSnooze,
+      children: [
+        // Native submenus do not inherit the parent's disabled state.
+        ...presets.map((preset) => ({
+          id: `snooze:${preset.id}`,
+          title: preset.label,
+          subtitle: preset.whenLabel,
+          disabled: !access.canSnooze,
+        })),
+        {
+          id: GROUP_MENU_ACTION_IDS.snoozeCustom,
+          title: m(msg({ context: "custom snooze time" })`Custom…`),
+          disabled: !access.canSnooze,
+        },
+      ],
+    },
+    ...edit,
+  ];
+  return { entries, presets };
+}
+
+export function runThreadGroupEditAction(
+  id: string,
+  heading: ThreadListGroupHeading,
+  navigation: StackNavigationProp<DetailRoutes>,
+) {
+  if (id === GROUP_MENU_ACTION_IDS.edit) navigation.push("ThreadGroupEdit", heading.group);
+  if (id === GROUP_MENU_ACTION_IDS.ungroup) void ungroupThreadGroup(heading.group);
+}
+
+function runThreadGroupMenuAction(
+  id: string,
+  input: {
+    readonly heading: ThreadListGroupHeading;
+    readonly access: ThreadGroupMenuAccess;
+    readonly shownPresets: GroupSnoozePresets;
+    readonly navigation: StackNavigationProp<DetailRoutes>;
+    readonly m: MessageResolver;
+  },
+) {
+  const { heading, access, m } = input;
+  runThreadGroupEditAction(id, heading, input.navigation);
+  if (id === GROUP_MENU_ACTION_IDS.pin && access.canPin) {
+    void runThreadGroupHeadingAction(heading, "pin");
+  }
+  if (id === GROUP_MENU_ACTION_IDS.settle && access.canSettle) {
+    void runThreadGroupHeadingAction(heading, "settle");
+  }
+  if (id === GROUP_MENU_ACTION_IDS.wake && access.canSnooze) {
+    void runThreadGroupHeadingAction(heading, "wake");
+  }
+  if (!access.canSnooze) return;
+  if (id === GROUP_MENU_ACTION_IDS.snoozeCustom) {
+    void chooseCustomSnooze().then((snoozedUntil) => {
+      if (snoozedUntil !== undefined) void runThreadGroupHeadingAction(heading, { snoozedUntil });
+    });
+    return;
+  }
+  const selection = resolveThreadListSnoozeMenuSelection({
+    event: id,
+    displayedPresets: input.shownPresets,
+    now: new Date(),
+    presets: access.snoozePresetSettings,
+    resolve: m,
+  });
+  if (selection._tag === "selected") {
+    void runThreadGroupHeadingAction(heading, { snoozedUntil: selection.preset.snoozedUntil });
+  } else if (selection._tag === "expired") {
+    alert(
+      m(msg("Could not snooze group")),
+      m(msg("That snooze time has passed. Choose another time.")),
+    );
+  }
+}
+
+/**
+ * apps/mobile's ThreadListGroupHeader: toggles a group's rows, and long press or ⋯ pins, settles,
+ * snoozes or edits it.
+ */
+export function ThreadGroupHeader(
+  props: ThreadGroupMenuAccess & {
+    readonly heading: ThreadListGroupHeading;
+    readonly sharedWakeLabelText: string | undefined;
+    readonly onToggle: () => void;
+    readonly sidebarPane?: boolean;
+  },
+) {
   const theme = useTheme();
   const m = useMessages();
   const { heading } = props;
@@ -151,97 +309,26 @@ export function ThreadGroupHeader(props: {
   const countLabel = `${heading.count}${heading.partial ? "+" : ""}`;
   const pullRequestLabel = `${heading.pullRequestCount}${heading.partial ? "+" : ""}`;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const settled = heading.section === "settled";
-  const snoozed = heading.section === "snoozed";
-  const pinned = heading.section === "pinned";
-  const snoozeTitle = m(msg("Snooze group"));
-  const customSnoozeTitle = m(msg({ context: "custom snooze time" })`Custom…`);
   // Resolved when the long-press menu opens, so the presets' times are current there.
-  const shownSnoozePresets = useRef<ReturnType<typeof resolveThreadListSnoozePresets>>([]);
-  const leadingEntries: ReadonlyArray<MenuEntry> = [
-    ...(threadGroupPinnable(heading.section)
-      ? [
-          {
-            id: GROUP_MENU_ACTION_IDS.pin,
-            title: pinned ? m(msg("Unpin group")) : m(msg("Pin group")),
-            systemImage: pinned ? "pin.slash" : "pin",
-            disabled: !props.canPin,
-          },
-        ]
-      : []),
-    {
-      id: GROUP_MENU_ACTION_IDS.settle,
-      title: settled ? m(msg("Reopen group")) : m(msg("Settle group")),
-      systemImage: settled ? "arrow.uturn.backward" : "checkmark",
-      disabled: !props.canSettle,
-    },
-  ];
-  const editEntries: ReadonlyArray<MenuEntry> = [
-    {
-      id: GROUP_MENU_ACTION_IDS.edit,
-      title: m(msg("Edit group")),
-      systemImage: "pencil",
-      disabled: !props.canEdit,
-    },
-    {
-      id: GROUP_MENU_ACTION_IDS.ungroup,
-      title: m(msg("Ungroup threads")),
-      systemImage: "list.bullet.indent",
-      disabled: !props.canEdit,
-      destructive: true,
-    },
-  ];
-  const wakeEntry: MenuEntry = {
-    id: GROUP_MENU_ACTION_IDS.wake,
-    title: m(msg("Wake group")),
-    systemImage: "clock",
-    disabled: !props.canSnooze,
-  };
-  // The long-press menu lists the snooze presets in a submenu.
+  const shownSnoozePresets = useRef<GroupSnoozePresets>(NO_GROUP_SNOOZE_PRESETS);
   const contextMenuItems = (): ReadonlyArray<MenuEntry> => {
-    if (snoozed) return [...leadingEntries, wakeEntry, ...editEntries];
-    const presets = resolveThreadListSnoozePresets(
-      { secondary: "snooze", now: new Date().toISOString(), presets: props.snoozePresetSettings },
-      m,
-    );
-    shownSnoozePresets.current = presets;
-    return [
-      ...leadingEntries,
-      {
-        id: GROUP_MENU_ACTION_IDS.snooze,
-        title: snoozeTitle,
-        systemImage: "clock",
-        disabled: !props.canSnooze,
-        children: [
-          // Native submenus do not inherit the parent's disabled state.
-          ...presets.map((preset) => ({
-            id: `snooze:${preset.id}`,
-            title: preset.label,
-            subtitle: preset.whenLabel,
-            disabled: !props.canSnooze,
-          })),
-          {
-            id: GROUP_MENU_ACTION_IDS.snoozeCustom,
-            title: customSnoozeTitle,
-            disabled: !props.canSnooze,
-          },
-        ],
-      },
-      ...editEntries,
-    ];
+    const menu = threadGroupMenu(heading, props, m);
+    shownSnoozePresets.current = menu.presets;
+    return menu.entries;
   };
+  const sections = threadGroupMenuSections(heading, props, m);
   // The ⋯ menu has no submenus, so its Snooze group asks for a custom time, as the selection bar's More menu does.
   const overflowMenuItems: ReadonlyArray<MenuItem> = [
-    ...leadingEntries,
-    snoozed
-      ? wakeEntry
+    ...sections.leading,
+    heading.section === "snoozed"
+      ? sections.wake
       : {
           id: GROUP_MENU_ACTION_IDS.snoozeCustom,
           title: m(msg("Snooze group…")),
           systemImage: "clock",
           disabled: !props.canSnooze,
         },
-    ...editEntries,
+    ...sections.edit,
   ].map((entry) => ({
     id: entry.id,
     title: entry.title,
@@ -251,41 +338,14 @@ export function ThreadGroupHeader(props: {
     ...(entry.disabled === undefined ? {} : { disabled: entry.disabled }),
     ...(entry.destructive === undefined ? {} : { destructive: entry.destructive }),
   }));
-  const handleMenuAction = (id: string) => {
-    if (id === GROUP_MENU_ACTION_IDS.edit) navigation.push("ThreadGroupEdit", heading.group);
-    if (id === GROUP_MENU_ACTION_IDS.ungroup) void ungroupThreadGroup(heading.group);
-    if (id === GROUP_MENU_ACTION_IDS.pin && props.canPin) {
-      void runThreadGroupHeadingAction(heading, "pin");
-    }
-    if (id === GROUP_MENU_ACTION_IDS.settle && props.canSettle) {
-      void runThreadGroupHeadingAction(heading, "settle");
-    }
-    if (id === GROUP_MENU_ACTION_IDS.wake && props.canSnooze) {
-      void runThreadGroupHeadingAction(heading, "wake");
-    }
-    if (!props.canSnooze) return;
-    if (id === GROUP_MENU_ACTION_IDS.snoozeCustom) {
-      void chooseCustomSnooze().then((snoozedUntil) => {
-        if (snoozedUntil !== undefined) void runThreadGroupHeadingAction(heading, { snoozedUntil });
-      });
-      return;
-    }
-    const selection = resolveThreadListSnoozeMenuSelection({
-      event: id,
-      displayedPresets: shownSnoozePresets.current,
-      now: new Date(),
-      presets: props.snoozePresetSettings,
-      resolve: m,
+  const handleMenuAction = (id: string) =>
+    runThreadGroupMenuAction(id, {
+      heading,
+      access: props,
+      shownPresets: shownSnoozePresets.current,
+      navigation,
+      m,
     });
-    if (selection._tag === "selected") {
-      void runThreadGroupHeadingAction(heading, { snoozedUntil: selection.preset.snoozedUntil });
-    } else if (selection._tag === "expired") {
-      alert(
-        m(msg("Could not snooze group")),
-        m(msg("That snooze time has passed. Choose another time.")),
-      );
-    }
-  };
   return (
     <View
       layout={{

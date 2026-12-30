@@ -1,16 +1,15 @@
 # T3 Code - personal fork
 
-My working fork of [T3 Code](https://github.com/pingdotgg/t3code), with persistent agent memory and changes to the development interface.
+My working fork of [T3 Code](https://github.com/pingdotgg/t3code), with changes to the development interface.
 
 ## What I've added
 
-- **Tabularium integration:** memory tools backed by Tabularium v2, with a memory tray in the interface.
 - **Artifact modal:** an interface for viewing generated artifacts.
 - **Terminal split and browser enlargement:** changes to how those views use the workspace.
 
 ## Related projects
 
-[Tabularium](https://github.com/simkaz12/tabularium) implements the memory system. [Skillbook](https://github.com/simkaz12/skillbook) contains my agent instructions and workflows.
+[Skillbook](https://github.com/simkaz12/skillbook) contains my agent instructions and workflows.
 
 This is a personal fork. The upstream documentation follows below; upstream release downloads do not include these additions. To build this fork, start with the [development runbook](./docs/operations/development.md).
 

@@ -21,13 +21,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import {
-  FetchHttpClient,
-  HttpBody,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   AuthSessionId,
   DeviceToolError,
@@ -131,9 +125,6 @@ import {
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
-import * as MemoryClient from "./toolkits/memory/client.ts";
-import * as MemoryHandlers from "./toolkits/memory/handlers.ts";
-import { MemoryToolkit } from "./toolkits/memory/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
@@ -1675,11 +1666,6 @@ export const layerProjectRegistration = servedToolkitRegistration(
   ProjectHandlers.layer,
 );
 
-const layerMemoryToolkit = toolkitRegistration(MemoryToolkit, MemoryHandlers.layer).pipe(
-  Layer.provide(MemoryClient.layer),
-  Layer.provide(FetchHttpClient.layer),
-);
-
 // Reports may name any tool this server advertises, read when a report arrives.
 const layerFeedbackToolkit = servedToolkitRegistration(
   FeedbackToolkit,
@@ -1768,7 +1754,6 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
-  layerMemoryToolkit,
   layerMessageToolkit,
 );
 

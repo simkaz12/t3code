@@ -9,9 +9,21 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  type AtomCommandResult,
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  type ThreadGroupAction,
+  threadActionTargets,
+} from "@t3tools/client-runtime/state/thread-groups";
+import { resolveThreadGroupHeadingAction } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { sortActiveThreadsByOrderKey } from "@t3tools/client-runtime/state/thread-sort";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -58,6 +70,7 @@ import {
   readProject,
   readProjects,
   readThreadShell,
+  readNavigationThreadShells,
   readThreadShells,
   waitForThreadShell,
 } from "../state/entities";
@@ -316,6 +329,99 @@ export function useMarkThreadVisited() {
   };
 }
 
+export function readThreadActionTargets(
+  refs: ReadonlyArray<ScopedThreadRef>,
+  action: ThreadGroupAction,
+): ReadonlyArray<ScopedThreadRef> {
+  const threads = readNavigationThreadShells();
+  const now = new Date().toISOString();
+  const targets = new Map<string, ScopedThreadRef>();
+
+  for (const ref of refs) {
+    const thread = readThreadShell(ref);
+    const members = thread ? threadActionTargets(thread, threads, action, now) : [];
+    const covered = members.length > 1 ? mainFirst(ref, members) : [ref];
+    for (const target of covered) targets.set(scopedThreadKey(target), target);
+  }
+
+  return [...targets.values()];
+}
+
+function mainFirst(
+  main: ScopedThreadRef,
+  members: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<ScopedThreadRef> {
+  const mainKey = scopedThreadKey(main);
+  const others = sortActiveThreadsByOrderKey(members)
+    .map((member) => scopeThreadRef(member.environmentId, member.id))
+    .filter((member) => scopedThreadKey(member) !== mainKey);
+  return [main, ...others];
+}
+
+function isThreadActionPermitted(ref: ScopedThreadRef, action: ThreadGroupAction) {
+  return action === "pin" || action === "unpin"
+    ? readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
+    : threadTriagePermitted(ref.environmentId);
+}
+
+function canSnoozeThreadRef(ref: ScopedThreadRef, now: string) {
+  const thread = readThreadShell(ref);
+  return thread === null || canSnooze(thread, { now });
+}
+
+export function readThreadActionGates(ref: ScopedThreadRef) {
+  const permitted: Partial<Record<ThreadGroupAction, boolean>> = {};
+  const actions = ["settle", "unsettle", "snooze", "unsnooze", "pin", "unpin"] as const;
+
+  for (const action of actions) {
+    const targets = readThreadActionTargets([ref], action);
+    if (targets.length > 1) {
+      permitted[action] = targets.every((target) => isThreadActionPermitted(target, action));
+    }
+  }
+
+  const now = new Date().toISOString();
+  const canSnoozeNow = readThreadActionTargets([ref], "snooze").every((target) =>
+    canSnoozeThreadRef(target, now),
+  );
+
+  return {
+    permitted: Object.keys(permitted).length > 0 ? permitted : undefined,
+    canSnoozeNow,
+  };
+}
+
+export class ThreadGroupSnoozeBlockedError extends Schema.TaggedError<ThreadGroupSnoozeBlockedError>()(
+  "ThreadGroupSnoozeBlockedError",
+  { title: Schema.String, reason: Schema.String },
+) {
+  override get message(): string {
+    return `${this.title}: ${this.reason}`;
+  }
+}
+
+export function readGroupSnoozeBlock(targets: ReadonlyArray<ScopedThreadRef>, m: M) {
+  if (targets.length < 2) return null;
+  const now = new Date().toISOString();
+  const blockedRef = targets.find((target) => !canSnoozeThreadRef(target, now));
+  const blocked = blockedRef ? readThreadShell(blockedRef) : null;
+  if (!blocked?.group) return null;
+
+  const plan = resolveThreadGroupHeadingAction({
+    heading: {
+      section: "active",
+      group: blocked.group,
+      threadKeys: [`${blocked.environmentId}:${blocked.id}`],
+    },
+    action: "snooze",
+    threads: [blocked],
+    now,
+  });
+  if (plan.kind !== "cannot-snooze") return null;
+
+  return new ThreadGroupSnoozeBlockedError({ title: blocked.title, reason: m(plan.reason) });
+}
+
 // These Undos restore a thread's place in the list, which archiving or deleting it ends.
 const LIST_PLACEMENT_UNDO_KINDS = ["settle", "snooze", "pin"];
 
@@ -349,17 +455,21 @@ export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {
   return project !== null && isScratchProject(project, config.scratchWorkspaceRoot);
 }
 
+function threadOperationDenied(m: M) {
+  return AsyncResult.failure(
+    Cause.fail(
+      new EnvironmentAuthorizationError({
+        message: m(msg("This connection cannot change threads.")),
+        requiredScope: AuthOrchestrationOperateScope,
+      }),
+    ),
+  );
+}
+
 function threadOperationFailure(target: ScopedThreadRef, m: M) {
   return readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
     ? null
-    : AsyncResult.failure(
-        Cause.fail(
-          new EnvironmentAuthorizationError({
-            message: m(msg("This connection cannot change threads.")),
-            requiredScope: AuthOrchestrationOperateScope,
-          }),
-        ),
-      );
+    : threadOperationDenied(m);
 }
 
 export function useThreadActions() {
@@ -921,7 +1031,7 @@ export function useThreadActions() {
     return deleteResult;
   };
 
-  const unsettleThread = async (target: ScopedThreadRef, restoreUnsettledAt?: string | null) => {
+  const unsettleOneThread = async (target: ScopedThreadRef, restoreUnsettledAt?: string | null) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -987,13 +1097,13 @@ export function useThreadActions() {
     });
   };
 
-  const pinThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
+  const pinOneThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
     const result = await sendPin(target, opts);
     if (result._tag === "Success") announce(m(msg("Pinned 1 thread")));
     return result;
   };
 
-  const unpinThread = async (target: ScopedThreadRef) => {
+  const unpinOneThread = async (target: ScopedThreadRef) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1024,7 +1134,7 @@ export function useThreadActions() {
     return result;
   };
 
-  const settleThread = async (target: ScopedThreadRef) => {
+  const settleOneThread = async (target: ScopedThreadRef) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1095,7 +1205,7 @@ export function useThreadActions() {
       ].join("\n"),
     );
 
-  const confirmAndUnpinThread = async (
+  const confirmAndUnpinOneThread = async (
     target: ScopedThreadRef,
     confirmation?: ReturnType<typeof requestUnpinConfirmation>,
   ) => {
@@ -1117,7 +1227,7 @@ export function useThreadActions() {
     if (!confirmationResult.value) {
       return AsyncResult.success(undefined);
     }
-    return unpinThread(target);
+    return unpinOneThread(target);
   };
 
   const reorderPinnedThread = async (target: ScopedThreadRef, orderKey: string) => {
@@ -1155,7 +1265,7 @@ export function useThreadActions() {
     });
   };
 
-  const unsnoozeThread = async (target: ScopedThreadRef) => {
+  const unsnoozeOneThread = async (target: ScopedThreadRef) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1173,7 +1283,7 @@ export function useThreadActions() {
     });
   };
 
-  const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
+  const snoozeOneThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1231,13 +1341,13 @@ export function useThreadActions() {
         }
         switch (step.action) {
           case "unsettle": {
-            const result = await unsettleThread(target, step.restoreUnsettledAt);
+            const result = await unsettleOneThread(target, step.restoreUnsettledAt);
             cancelledOnDevice =
               result._tag === "Success" && ThreadUndo.cancelledOnDevice(result.value);
             return result;
           }
           case "unsnooze":
-            return unsnoozeThread(target);
+            return unsnoozeOneThread(target);
           case "pin":
             return sendPin(target, step.orderKey === undefined ? {} : { orderKey: step.orderKey });
           case "reorderActive":
@@ -1249,12 +1359,73 @@ export function useThreadActions() {
                 input: { threadId: target.threadId, snoozedUntil: step.snoozedUntil },
               }),
             );
-            if (result === "wake") return unsnoozeThread(target);
+            if (result === "wake") return unsnoozeOneThread(target);
             return result === "skip" ? AsyncResult.success(undefined) : result;
           }
         }
       },
       (result) => result._tag === "Success",
+    );
+  };
+
+  const runOnTargets = async <R extends AtomCommandResult<unknown, unknown>>(
+    targets: ReadonlyArray<ScopedThreadRef>,
+    action: ThreadGroupAction,
+    run: (member: ScopedThreadRef) => Promise<R>,
+  ) => {
+    if (targets.length > 1) {
+      const denied = targets.find((target) => !isThreadActionPermitted(target, action));
+      const failure = denied ? threadOperationDenied(m) : null;
+      if (failure) return failure;
+    }
+
+    const results = await Promise.all(targets.map(run));
+    const failed = results.find(
+      (result) => result._tag === "Failure" && !isAtomCommandInterrupted(result),
+    );
+    return failed ?? results[0]!;
+  };
+
+  const settleThread = (target: ScopedThreadRef) =>
+    runOnTargets(readThreadActionTargets([target], "settle"), "settle", settleOneThread);
+
+  const unsettleThread = (target: ScopedThreadRef) =>
+    runOnTargets(readThreadActionTargets([target], "unsettle"), "unsettle", (member) =>
+      unsettleOneThread(member),
+    );
+
+  const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
+    const targets = readThreadActionTargets([target], "snooze");
+    const blocked = readGroupSnoozeBlock(targets, m);
+    if (blocked) return AsyncResult.failure(Cause.fail(blocked));
+    return runOnTargets(targets, "snooze", (member) => snoozeOneThread(member, snoozedUntil));
+  };
+
+  const unsnoozeThread = (
+    target: ScopedThreadRef,
+    wakeTarget?: (ref: ScopedThreadRef) => Promise<AtomCommandResult<unknown, unknown>>,
+  ) =>
+    runOnTargets(readThreadActionTargets([target], "unsnooze"), "unsnooze", (member) =>
+      wakeTarget && scopedThreadKey(member) === scopedThreadKey(target)
+        ? wakeTarget(member)
+        : unsnoozeOneThread(member),
+    );
+
+  const pinThread = (target: ScopedThreadRef, opts: { orderKey?: string } = {}) =>
+    runOnTargets(readThreadActionTargets([target], "pin").toReversed(), "pin", (member) =>
+      pinOneThread(member, scopedThreadKey(member) === scopedThreadKey(target) ? opts : {}),
+    );
+
+  const unpinThread = (target: ScopedThreadRef) =>
+    runOnTargets(readThreadActionTargets([target], "unpin"), "unpin", unpinOneThread);
+
+  const confirmAndUnpinThread = async (target: ScopedThreadRef) => {
+    const targets = readThreadActionTargets([target], "unpin");
+    const groupName = readThreadShell(target)?.group?.name;
+    if (targets.length < 2 || groupName === undefined) return confirmAndUnpinOneThread(target);
+    const confirmation = requestThreadGroupUnpinConfirmation(groupName);
+    return runOnTargets(targets, "unpin", (member) =>
+      confirmAndUnpinOneThread(member, confirmation),
     );
   };
 
@@ -1296,11 +1467,17 @@ export function useThreadActions() {
     confirmAndDeleteThread,
     settleThread,
     unsettleThread,
+    settleOneThread,
+    unsettleOneThread,
     snoozeThread,
     unsnoozeThread,
     pinThread,
     unpinThread,
     confirmAndUnpinThread,
+    snoozeOneThread,
+    unsnoozeOneThread,
+    pinOneThread,
+    confirmAndUnpinOneThread,
     requestThreadGroupUnpinConfirmation,
     requestThreadsUnpinConfirmation,
     reorderPinnedThread,

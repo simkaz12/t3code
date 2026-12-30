@@ -810,6 +810,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.active.reorder":
     case "thread.tag.set":
     case "thread.group.set":
+    case "thread.role.set":
     case "thread.tool-overrides.set":
     case "thread.visit":
     case "thread.mark-unread":
@@ -3716,10 +3717,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(queuedMessage.idleCompaction === undefined
             ? {}
             : { idleCompaction: queuedMessage.idleCompaction }),
-          ...(queuedMessage.harvest === undefined ? {} : { harvest: queuedMessage.harvest }),
-          ...(queuedMessage.memoryNotice === undefined
-            ? {}
-            : { memoryNotice: queuedMessage.memoryNotice }),
         }),
         ...(freshContext ? { freshContext: true } : {}),
         providerThreadId: queuedProviderThread.id,
@@ -4993,6 +4990,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       worktreePath: command.worktreePath,
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       ...(group === undefined ? {} : { group }),
+      ...(command.role === undefined ? {} : { role: command.role }),
       activeProviderThreadId: null,
       pullRequests:
         command.reviewPullRequest === undefined
@@ -5382,6 +5380,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.pin.reorder"
           | "thread.tag.set"
           | "thread.group.set"
+          | "thread.role.set"
           | "thread.tool-overrides.set"
           | "thread.active.reorder"
           | "thread.mark-unread"
@@ -6275,6 +6274,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 snoozedAt: now,
                 updatedAt: now,
               };
+        case "thread.role.set":
+          return { ...thread, role: command.role };
         case "thread.tag.set": {
           const current = thread.tags ?? [];
           return {
@@ -6324,25 +6325,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     snooze: command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false,
                     requestId: command.commandId,
                   };
-          const harvestBase = command.harvest === undefined ? thread.harvest : command.harvest;
-          const harvest =
-            command.harvestPendingRunId === undefined
-              ? command.harvest
-              : {
-                  at: now,
-                  position: -1,
-                  itemId: null,
-                  runId: null,
-                  ...harvestBase,
-                  pendingRunId: command.harvestPendingRunId,
-                };
-          const harvestOnly =
-            command.harvest !== undefined || command.harvestPendingRunId !== undefined;
           return {
             ...thread,
             ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
-            ...(harvest === undefined ? {} : { harvest }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
             Date.parse(limitRecovery.resetAt) > DateTime.toEpochMillis(now)
@@ -6392,7 +6378,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : command.regenerateTitle === false || command.title !== undefined
                 ? { titleRegeneration: null }
                 : {}),
-            updatedAt: harvestOnly ? thread.updatedAt : now,
+            updatedAt: now,
           };
         }
         case "thread.pull-request.link":
@@ -6823,6 +6809,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.tags-updated" as const;
         // Like a tag, a group is organization and not activity. Older clients decode this event.
         case "thread.group.set":
+        case "thread.role.set":
           return "thread.tags-updated" as const;
         case "thread.tool-overrides.set":
           return "thread.tool-overrides-updated" as const;
@@ -7806,8 +7793,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly senderThreadId?: OrchestrationV2ConversationMessage["senderThreadId"];
     readonly linkedSender?: OrchestrationV2ConversationMessage["linkedSender"];
     readonly idleCompaction?: OrchestrationV2ConversationMessage["idleCompaction"];
-    readonly harvest?: OrchestrationV2ConversationMessage["harvest"];
-    readonly memoryNotice?: OrchestrationV2ConversationMessage["memoryNotice"];
     readonly delegatedCompletion?: OrchestrationV2ConversationMessage["delegatedCompletion"];
     readonly notification?: OrchestrationV2ConversationMessage["notification"];
     readonly forceRestart: boolean;
@@ -7963,8 +7948,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
           ...(input.linkedSender === undefined ? {} : { linkedSender: input.linkedSender }),
           ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
-          ...(input.harvest === undefined ? {} : { harvest: input.harvest }),
-          ...(input.memoryNotice === undefined ? {} : { memoryNotice: input.memoryNotice }),
           id: input.messageId,
           threadId: input.command.threadId,
           runId: messageInput.runId,
@@ -7991,8 +7974,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
           ...(input.linkedSender === undefined ? {} : { linkedSender: input.linkedSender }),
           ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
-          ...(input.harvest === undefined ? {} : { harvest: input.harvest }),
-          ...(input.memoryNotice === undefined ? {} : { memoryNotice: input.memoryNotice }),
           id: idAllocator.derive.userTurnItem({ messageId: input.messageId }),
           threadId: input.command.threadId,
           runId: messageInput.runId,
@@ -9555,8 +9536,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
         ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
         ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-        ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-        ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
         forceRestart: dispatchMode.type === "restart_active",
       });
       return;
@@ -9913,8 +9892,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
         ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
         ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-        ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-        ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
         ...(followsThreadSelection ? { followsThreadSelection: true as const } : {}),
         id: command.messageId,
         threadId: command.threadId,
@@ -10068,8 +10045,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(command.idleCompaction === undefined
               ? {}
               : { idleCompaction: command.idleCompaction }),
-            ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-            ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
             type: "user_message",
             messageId: command.messageId,
             inputIntent: "queued_turn",
@@ -10385,8 +10360,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
         ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
         ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-        ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-        ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
         ...(followsThreadSelection ? { followsThreadSelection: true as const } : {}),
         id: command.messageId,
         threadId: command.threadId,
@@ -10411,8 +10384,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
         ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
         ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-        ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-        ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
         id: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
         threadId: command.threadId,
         runId,
@@ -11273,8 +11244,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
       ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
       ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-      ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-      ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
       id: command.messageId,
       threadId: command.threadId,
       runId,
@@ -11298,8 +11267,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
       ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
       ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-      ...(command.harvest === undefined ? {} : { harvest: command.harvest }),
-      ...(command.memoryNotice === undefined ? {} : { memoryNotice: command.memoryNotice }),
       id: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
       threadId: command.threadId,
       runId,
@@ -14566,10 +14533,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(queuedMessage.idleCompaction === undefined
         ? {}
         : { idleCompaction: queuedMessage.idleCompaction }),
-      ...(queuedMessage.harvest === undefined ? {} : { harvest: queuedMessage.harvest }),
-      ...(queuedMessage.memoryNotice === undefined
-        ? {}
-        : { memoryNotice: queuedMessage.memoryNotice }),
       forceRestart: false,
     });
   });
@@ -19107,6 +19070,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.active.reorder":
       case "thread.tag.set":
       case "thread.group.set":
+      case "thread.role.set":
       case "thread.tool-overrides.set":
       case "thread.mark-unread":
       case "thread.pull-request.link":

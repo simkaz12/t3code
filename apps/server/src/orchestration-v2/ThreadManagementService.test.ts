@@ -126,6 +126,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
     interactionMode: "default",
     branch: null,
     worktreePath: null,
+    role: "do",
     reviewPullRequest: {
       host: "github.com",
       repository: "acme/app",
@@ -155,7 +156,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
     createdBy: "user",
     creationSource: "web",
   });
-  expect(stamped).toMatchObject({ createdBy: "user", creationSource: "web" });
+  expect(stamped).toMatchObject({ createdBy: "user", creationSource: "web", role: "do" });
   expect(stamped).not.toHaveProperty("reviewPullRequest");
   expect(stamped).not.toHaveProperty("linkOrigin");
   expect(stamped).not.toHaveProperty("delegatedFrom");

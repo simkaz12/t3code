@@ -1,10 +1,17 @@
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { mSource, type M } from "gt-i18n";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { editedThreadGroup, groupDraft, threadGroupEdits } from "../threadGroupEditor.ts";
 import { previewThreads } from "../threadRowPreviewThreads.ts";
-import { threadGroupEditTargets } from "./threadGroups.ts";
+import {
+  adjacentGroupMembers,
+  groupSummary,
+  resolveGroupMain,
+  threadGroupEditTargets,
+  threadGroupRows,
+  threadActionTargets,
+} from "./threadGroups.ts";
 import { sortActiveThreadsByOrderKey } from "./threadSort.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import {
@@ -473,5 +480,455 @@ describe("buildThreadListRowItems time labels", () => {
       before.map((row) => (row.type === "list-thread" ? row.snoozeWakeLabelText : "")),
     ).toEqual([undefined, "5m"]);
     expect(invalidatedRows(before, after)).toBe(2);
+  });
+});
+
+describe("resolveGroupMain", () => {
+  const member = (id: string, createdBy: "user" | "agent", role?: "main" | "do" | null) => ({
+    id,
+    createdBy,
+    ...(role === undefined ? {} : { role }),
+  });
+
+  it.each([
+    {
+      name: "the explicit main over the user's thread",
+      members: [member("a", "user"), member("b", "agent", "main")],
+      main: "b",
+    },
+    {
+      name: "the only user-created member",
+      members: [member("a", "agent", "do"), member("b", "user", null)],
+      main: "b",
+    },
+    {
+      name: "no one of two user-created members",
+      members: [member("a", "user"), member("b", "user")],
+      main: null,
+    },
+    {
+      name: "no one when the user created none",
+      members: [member("a", "agent"), member("b", "agent", null)],
+      main: null,
+    },
+    {
+      name: "no one of two explicit mains",
+      members: [member("a", "user"), member("b", "agent", "main"), member("c", "agent", "main")],
+      main: null,
+    },
+  ])("picks $name", ({ members, main }) => {
+    expect(resolveGroupMain(members)?.id ?? null).toBe(main);
+  });
+});
+
+describe("groupSummary", () => {
+  const main = { ...active!, id: ThreadId.make("main"), hasPendingUserInput: true };
+  const idle = {
+    ...active!,
+    runtime: null,
+    latestRun: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    source: { ...active!.source, pendingRuntimeRequest: null },
+    pendingBackgroundTasks: [],
+    remoteWorking: false,
+  };
+  const working = { ...idle, id: ThreadId.make("working"), remoteWorking: true };
+  const done = {
+    ...idle,
+    id: ThreadId.make("done"),
+    latestRun: { ...pinned!.latestRun!, status: "completed" as const, completedAt: NOW },
+    lastVisitedAt: "2026-06-01T00:00:00.000Z",
+  };
+  const needsInput = { ...idle, id: ThreadId.make("input"), hasPendingUserInput: true };
+  const needsAction = {
+    ...needsInput,
+    pendingBackgroundTasks: [
+      { taskId: "task-1", kind: "command" as const, needsUserAction: true as const },
+    ],
+  };
+
+  it.each([
+    { name: "needs-input over working", members: [working, needsInput, done], status: "input" },
+    { name: "a user action as needs-input", members: [working, needsAction], status: "action" },
+    { name: "working over done", members: [done, working], status: "working" },
+    { name: "unread done alone", members: [done, idle], status: "ready" },
+  ])("sums $name", ({ members, status }) => {
+    expect(groupSummary([main, ...members], main).status?.status).toBe(status);
+  });
+
+  it("counts the members other than main and says nothing when they are idle", () => {
+    const others = [idle, { ...idle, id: ThreadId.make("other") }];
+    expect(groupSummary([main, ...others], main)).toEqual({ count: 2, status: null });
+  });
+
+  it("takes the visit time a client passes in", () => {
+    expect(groupSummary([main, done], main, () => NOW).status).toBeNull();
+  });
+});
+
+describe("threadActionTargets", () => {
+  const group = { id: "group-a", name: "Alpha" };
+  const member = (id: string, createdBy: "user" | "agent" = "agent") => ({
+    ...active!,
+    id: ThreadId.make(id),
+    group,
+    createdBy,
+  });
+  const settled = (thread: ReturnType<typeof member>) => ({
+    ...thread,
+    settledOverride: "settled" as const,
+  });
+  const main = member("main", "user");
+  const step = member("step");
+  const ids = (threads: ReadonlyArray<{ readonly id: ThreadId }>) =>
+    threads.map((thread) => thread.id);
+
+  it("covers every unsettled member from main, snoozed and pinned ones included", () => {
+    const snoozed = { ...member("snoozed"), snoozedUntil: "2026-07-01T00:00:00.000Z" };
+    const kept = { ...member("pinned"), pinnedAt: NOW };
+    const done = settled(member("done"));
+    const loose = { ...member("loose"), group: null };
+    const threads = [main, step, snoozed, kept, done, loose];
+
+    expect(ids(threadActionTargets(main, threads, "settle", NOW))).toEqual([
+      "main",
+      "step",
+      "snoozed",
+      "pinned",
+    ]);
+  });
+
+  it("covers only a member other than main", () => {
+    expect(ids(threadActionTargets(step, [main, step], "settle", NOW))).toEqual(["step"]);
+  });
+
+  it("reopens every settled member from main", () => {
+    const threads = [settled(main), settled(step), member("open")];
+
+    expect(ids(threadActionTargets(threads[0]!, threads, "unsettle", NOW))).toEqual([
+      "main",
+      "step",
+    ]);
+  });
+
+  const until = "2099-01-01T00:00:00.000Z";
+  const snoozed = <T extends object>(thread: T) => ({
+    ...thread,
+    snoozedUntil: until,
+    snoozedAt: NOW,
+  });
+  const pinned = <T extends object>(thread: T) => ({ ...thread, pinnedAt: NOW });
+
+  it.each([
+    { action: "snooze", threads: [main, step], others: [snoozed(member("away"))] },
+    { action: "unsnooze", threads: [snoozed(main), snoozed(step)], others: [member("open")] },
+    { action: "pin", threads: [main, step], others: [snoozed(member("away"))] },
+    { action: "unpin", threads: [pinned(main), pinned(step)], others: [member("open")] },
+  ] as const)("covers the group from main, and one thread otherwise: $action", (row) => {
+    const all = [...row.threads, ...row.others, settled(member("done"))];
+    const [first, second] = row.threads;
+
+    expect(ids(threadActionTargets(first, all, row.action, NOW))).toEqual(["main", "step"]);
+    expect(ids(threadActionTargets(second, all, row.action, NOW))).toEqual(["step"]);
+  });
+
+  it("covers only the thread in a group with no main", () => {
+    const other = member("other");
+
+    expect(ids(threadActionTargets(step, [step, other], "settle", NOW))).toEqual(["step"]);
+  });
+
+  it("covers an ungrouped thread alone", () => {
+    const loose = { ...member("loose", "user"), group: null };
+
+    expect(ids(threadActionTargets(loose, [loose, main, step], "settle", NOW))).toEqual(["loose"]);
+  });
+
+  it("covers a member on another machine, even one sharing main's thread id", () => {
+    const remote = { ...member("main"), environmentId: EnvironmentId.make("other") };
+
+    expect(threadActionTargets(main, [main, remote], "settle", NOW)).toEqual([main, remote]);
+    expect(threadActionTargets(remote, [main, remote], "settle", NOW)).toEqual([remote]);
+  });
+
+  it("leaves archived members out", () => {
+    const archived = { ...member("archived"), archivedAt: NOW };
+
+    expect(ids(threadActionTargets(main, [main, step, archived], "settle", NOW))).toEqual([
+      "main",
+      "step",
+    ]);
+  });
+
+  it("wakes every member that was settled and then snoozed", () => {
+    const snoozed = (thread: ReturnType<typeof member>) => ({
+      ...settled(thread),
+      snoozedUntil: "2026-07-01T00:00:00.000Z",
+      snoozedAt: NOW,
+    });
+    const threads = [snoozed(main), snoozed(step), snoozed(member("other"))];
+
+    expect(ids(threadActionTargets(threads[0]!, threads, "unsnooze", NOW))).toEqual([
+      "main",
+      "step",
+      "other",
+    ]);
+    expect(ids(threadActionTargets(threads[0]!, threads, "unsettle", NOW))).toEqual([
+      "main",
+      "step",
+      "other",
+    ]);
+  });
+
+  it.each(["settle", "snooze", "pin"] as const)(
+    "%s from a moved main covers the group without the copy it left",
+    (action) => {
+      const moved = {
+        ...main,
+        environmentId: EnvironmentId.make("other"),
+        createdBy: "agent" as const,
+        role: "main" as const,
+      };
+      const source = {
+        ...main,
+        role: "main" as const,
+        handoff: {
+          state: "departed" as const,
+          handoffId: "handoff-1",
+          label: "Studio",
+          environmentId: moved.environmentId,
+          threadId: moved.id,
+        },
+      };
+
+      expect(threadActionTargets(moved, [moved, source, step], action, NOW)).toEqual([moved, step]);
+    },
+  );
+});
+
+it("gives grouped mobile rows role and model, and the machine only when members differ", () => {
+  const group = { id: "group-a", name: "Alpha" };
+  const bottom = (threads: ReadonlyArray<typeof active & {}>) =>
+    [...threadGroupRows(threads, new Map()).values()][0]!.differences.layout.bottom.map(
+      (token) => token.id,
+    );
+  const first = { ...active!, group };
+
+  expect(bottom([first, first])).toEqual(["role", "model", "spacer", "subagents"]);
+  expect(bottom([first, { ...first, environmentId: EnvironmentId.make("other") }])).toEqual([
+    "role",
+    "model",
+    "environment",
+    "spacer",
+    "subagents",
+  ]);
+});
+
+describe("a group with a main", () => {
+  const group = { id: "group-a", name: "Alpha" };
+  const idle = {
+    ...active!,
+    group,
+    runtime: null,
+    latestRun: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    source: { ...active!.source, pendingRuntimeRequest: null },
+    pendingBackgroundTasks: [],
+    remoteWorking: false,
+  };
+  const member = (id: string, createdBy: "user" | "agent") => ({
+    ...idle,
+    id: ThreadId.make(id),
+    createdBy,
+  });
+  const main = member("main", "user");
+  const first = member("first", "agent");
+  const second = member("second", "agent");
+  const loose = { ...member("loose", "user"), group: null };
+  const keyOf = (thread: typeof main) => `${thread.environmentId}:${thread.id}`;
+  const build = (
+    threads: ReadonlyArray<typeof main | typeof loose>,
+    options: { readonly collapsed?: boolean; readonly selected?: typeof main } = {},
+  ) =>
+    buildThreadListItems({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      toggledGroupKeys: new Set(options.collapsed ? [group.id] : []),
+      selectedThreadKey: options.selected ? keyOf(options.selected) : null,
+    });
+  const listed = (layout: ReturnType<typeof build>) =>
+    layout.items.map((item) => [item.thread.id, item.groupEnd === true]);
+
+  it("lists main first in its block and leaves the other members in order", () => {
+    const threads = [first, loose, main, second];
+    const ids = (list: ReadonlyArray<typeof main | typeof loose>) =>
+      list.map((thread) => thread.id);
+
+    expect(ids(adjacentGroupMembers(threads))).toEqual(["main", "first", "second", "loose"]);
+    expect(ids(adjacentGroupMembers([loose, first, main], true))).toEqual([
+      "main",
+      "first",
+      "loose",
+    ]);
+    expect(ids(adjacentGroupMembers([second, loose, first]))).toEqual(["second", "first", "loose"]);
+    const ungrouped = [loose];
+    expect(adjacentGroupMembers(ungrouped)).toBe(ungrouped);
+  });
+
+  const projectId = ProjectId.make("project-elsewhere");
+  it.each([
+    {
+      name: "a second user-created member",
+      threads: [main, first, { ...member("other", "user"), projectId }],
+      unfiltered: null,
+    },
+    {
+      name: "the main itself",
+      threads: [main, first, { ...member("lead", "agent"), role: "main" as const, projectId }],
+      unfiltered: "lead",
+    },
+  ])("keeps the old heading when a project filter hides $name", ({ threads, unfiltered }) => {
+    const filtered = buildThreadListItems({
+      threads: [first, ...threads.filter((thread) => thread !== first)],
+      environmentId: null,
+      projectRefs: [{ environmentId: main.environmentId, projectId: main.projectId }],
+      searchQuery: "",
+      now: NOW,
+    });
+
+    expect(filtered.items.map((item) => item.thread.id)).toEqual(["first", "main"]);
+    expect(filtered.items.some((item) => item.groupHeading)).toBe(false);
+    expect(filtered.groupHeadings).toHaveLength(1);
+
+    const whole = build(threads);
+    const headed = whole.items.find((item) => item.groupHeading)?.thread;
+    expect(headed?.id ?? null).toBe(unfiltered);
+    for (const thread of threads) {
+      expect(threadActionTargets(thread, threads, "settle", NOW).length > 1).toBe(
+        thread === headed,
+      );
+    }
+  });
+
+  it("carries the heading on main's row instead of a heading of its own", () => {
+    const layout = build([first, main, second]);
+    const [heading] = layout.items;
+
+    expect(layout.groupHeadings).toEqual([]);
+    expect(layout.items.map((item) => item.groupHeading !== undefined)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(heading!.groupHeading).toMatchObject({
+      key: "group:active:group-a",
+      count: 3,
+      collapsed: false,
+      dot: null,
+      summary: null,
+    });
+    expect(buildThreadListRowItems({ ...layout, pendingTasks: [] }).map((row) => row.type)).toEqual(
+      ["list-thread", "list-thread", "list-thread"],
+    );
+  });
+
+  it("keeps a settled main with a queued message heading its active group", () => {
+    const settledMain = { ...main, settledOverride: "settled" as const };
+    const threads = [first, settledMain, second];
+    const queuedThreadKeys = new Set([keyOf(main)]);
+
+    const layout = buildThreadListItems({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      queuedThreadKeys,
+    });
+
+    expect(layout.groupHeadings).toEqual([]);
+    expect(layout.items.map((item) => [item.thread.id, item.groupHeading !== undefined])).toEqual([
+      ["main", true],
+      ["first", false],
+      ["second", false],
+    ]);
+    expect(
+      threadActionTargets(settledMain, threads, "snooze", NOW, queuedThreadKeys).map(
+        (thread) => thread.id,
+      ),
+    ).toEqual(["first", "main", "second"]);
+  });
+
+  it("keeps the separate heading for a group with no main", () => {
+    const layout = build([first, second], { collapsed: true });
+
+    expect(layout.items).toEqual([]);
+    expect(layout.groupHeadings![0]!.heading).toMatchObject({ count: 2, summary: null });
+  });
+
+  it("collapses to main, plus the selected member, with the others summed", () => {
+    const working = { ...second, remoteWorking: true };
+    const waiting = { ...main, hasPendingUserInput: true };
+
+    const closed = build([first, waiting, working], { collapsed: true });
+    expect(listed(closed)).toEqual([["main", true]]);
+    expect(closed.items[0]!.groupHeading!.summary).toMatchObject({
+      count: 2,
+      status: { status: "working" },
+    });
+
+    expect(listed(build([first, main, second], { collapsed: true, selected: second }))).toEqual([
+      ["main", false],
+      ["second", true],
+    ]);
+    expect(listed(build([first, main], { collapsed: true, selected: main }))).toEqual([
+      ["main", true],
+    ]);
+  });
+
+  it("keeps main's row equal while its closed summary is unchanged", () => {
+    const row = (threads: ReadonlyArray<typeof main>, collapsed = true) =>
+      buildThreadListRowItems({ ...build(threads, { collapsed }), pendingTasks: [] })[0]!;
+    const before = row([main, first, second]);
+
+    expect(threadListRowsAreEqual(before, row([main, first, second]))).toBe(true);
+    expect(
+      threadListRowsAreEqual(before, row([main, first, { ...second, remoteWorking: true }])),
+    ).toBe(false);
+    expect(threadListRowsAreEqual(before, row([main, first]))).toBe(false);
+    expect(threadListRowsAreEqual(before, row([main, first, second], false))).toBe(false);
+  });
+
+  it("chooses a paged shelf's main from every loaded member, not only the page", () => {
+    const settled = (thread: typeof main, day: number) => ({
+      ...thread,
+      settledOverride: "settled" as const,
+      settledAt: `2026-05-0${day}T00:00:00.000Z`,
+    });
+    const page = (
+      threads: Parameters<typeof buildThreadListItems>[0]["threads"],
+      settledLimit: number,
+    ) =>
+      buildThreadListItems({
+        threads: [...threads],
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        settledLimit,
+        toggledGroupKeys: new Set([`settled:${group.id}`]),
+      });
+    const oldMain = [settled(main, 1), settled(first, 3), settled(second, 2)];
+    const twoByUser = [settled(main, 2), settled(member("other", "user"), 1)];
+
+    expect(page(oldMain, 2).groupHeadings).toHaveLength(1);
+    expect(page(oldMain, 3).groupHeadings).toEqual([]);
+    expect(page(oldMain, 3).items[0]!.groupHeading).toMatchObject({ count: 3 });
+    expect(page(twoByUser, 1).groupHeadings).toHaveLength(1);
+    expect(page(twoByUser, 1).items[0]!.groupHeading).toBeUndefined();
   });
 });

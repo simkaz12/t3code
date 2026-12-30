@@ -32,11 +32,16 @@ import {
   threadListRowsAreEqual,
   type ThreadListMenuAction,
   type ThreadListMenuGroup,
+  type ThreadListGroupHeading,
   type ThreadListStatus,
   type ThreadListThreadRow,
   type ThreadListVariant,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
+import {
+  type GroupStatus,
+  threadRoleChoices,
+  type ThreadGroupRow,
+} from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
 import {
   providerInstanceNameLabel,
@@ -49,6 +54,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
+  withoutSidebarRowItem,
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
@@ -57,6 +63,7 @@ import {
   type ThreadGroup,
 } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+import { shortModelName } from "@t3tools/shared/model";
 import { findSearchTokenRanges, splitSearchText } from "@t3tools/shared/paletteSearch";
 import { msg, type Msg } from "gt-i18n";
 import { sameProjects } from "@t3tools/client-runtime/state/project-grouping";
@@ -97,13 +104,18 @@ import {
   addThreadToNewGroup,
   joinThreadGroup,
   removeThreadFromGroup,
+  setThreadRole,
 } from "./threadGroupActions.ts";
+import { runThreadGroupEditAction, threadGroupEditEntries } from "./ThreadListParts.tsx";
 import { threadPrBadge } from "./threadPrBadge.ts";
 import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
   HighlightedTitle,
+  LabelledIcon,
   renderThreadRowToken,
   searchTitleParts,
+  THREAD_ROLE_ICONS,
+  ThreadRoleIcon,
   ThreadRowLines,
   type ThreadRowItemContent,
   TITLE_TEXT_LAYOUT,
@@ -152,9 +164,31 @@ const SIDEBAR_GROUP_CARD_CONTAINER_LAYOUT = {
   justifyContent: "center" as const,
 };
 const GROUP_CONTENT_LAYOUT = { paddingLeft: TITLE_INSET } as const;
+const GROUP_MAIN_LAYOUT = {
+  flexDirection: "row" as const,
+  alignItems: "flex-start" as const,
+  gap: 8,
+};
+const GROUP_MAIN_CONTENT_LAYOUT = { flex: 1 } as const;
+const GROUP_CHEVRON_PRESS_LAYOUT = {
+  width: PROJECT_ICON_SIZE + 14,
+  height: 44,
+  marginLeft: -10,
+  marginRight: -4,
+  marginTop: -10,
+  marginBottom: -10,
+  paddingLeft: 10,
+  paddingTop: 10,
+};
+const GROUP_CHEVRON_ICON_LAYOUT = {
+  height: TITLE_LINE_HEIGHT,
+  alignItems: "flex-start" as const,
+  justifyContent: "center" as const,
+};
 const GROUP_RAIL_ELBOW_WIDTH = 8;
 const GROUP_RAIL_RADIUS = 4;
 const GROUP_RAIL_STROKE = 1;
+const GROUP_STEM_TOP = 30;
 const GROUP_RAIL_SCREEN_LAYOUT = {
   position: "absolute" as const,
   left: CARD_CONTAINER_LAYOUT.paddingLeft + 6,
@@ -174,6 +208,13 @@ const GROUP_RAIL_CONTINUATION_LAYOUT = {
   left: 0,
   top: "50%" as const,
   marginTop: -GROUP_RAIL_RADIUS,
+  bottom: 0,
+  width: GROUP_RAIL_STROKE,
+};
+const GROUP_RAIL_STEM_LAYOUT = {
+  position: "absolute" as const,
+  left: 0,
+  top: GROUP_STEM_TOP,
   bottom: 0,
   width: GROUP_RAIL_STROKE,
 };
@@ -232,10 +273,17 @@ const PROVIDER_CLUSTER_LAYOUT = {
 };
 const MARGIN_LEFT_4_LAYOUT = { marginLeft: 4 } as const;
 const COLLAPSED_LAYOUT = { width: 0, height: 0 } as const;
-const ENV_ROW_LAYOUT = {
+const MODEL_ROW_LAYOUT = {
   flex: 1,
   flexDirection: "row" as const,
   alignItems: "center" as const,
+  gap: 8,
+};
+const ERROR_ROLE_LAYOUT = { marginLeft: 8, marginRight: 8 } as const;
+const GROUP_SUMMARY_LAYOUT = {
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+  flexShrink: 0,
   gap: 4,
 };
 const FLEX_SHRINK_ONE_LAYOUT = { flexShrink: 1 } as const;
@@ -274,6 +322,17 @@ const SELECTION_WRAP_LAYOUT = {
 const SELECTION_CHECKBOX_WRAP_LAYOUT = {
   height: TITLE_LINE_HEIGHT,
   justifyContent: "center" as const,
+};
+const SELECTION_CHEVRON_PRESS_LAYOUT = { width: PROJECT_ICON_SIZE + 14, height: 44 } as const;
+const SCREEN_SELECTION_CHEVRON_LAYOUT = {
+  position: "absolute" as const,
+  left: CARD_CONTAINER_LAYOUT.paddingLeft + 34 - 10,
+  top: 0,
+};
+const SIDEBAR_SELECTION_CHEVRON_LAYOUT = {
+  position: "absolute" as const,
+  left: SIDEBAR_CARD_CONTAINER_LAYOUT.paddingLeft + 34 - 10,
+  top: 0,
 };
 const SELECTION_CHECKBOX_LAYOUT = {
   width: 22,
@@ -552,6 +611,7 @@ function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
     { name: "exclamationmark.triangle", size: 11, color: attention },
     { name: "tray.and.arrow.up", size: 12, color: tone.muted },
     { name: "pin", size: 11, color: tone.muted },
+    ...Object.values(THREAD_ROLE_ICONS).map((name) => ({ name, size: 13, color: tone.tertiary })),
     ...[theme.muted, theme.online, theme.closed, theme.merged].map((color) => ({
       name: "square.3.layers.3d",
       size: 12,
@@ -728,6 +788,32 @@ type CardContext = Pick<
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
+const GROUP_MAIN_MENU_ID = "heading:menu";
+const GROUP_MAIN_ACTION_PREFIX = "heading:";
+const ROLE_ACTION_PREFIX = "role:";
+
+export interface ThreadGroupMainControls {
+  readonly canEdit: boolean;
+  readonly onToggle: () => void;
+}
+
+function groupMainControlsEqual(
+  left: ThreadGroupMainControls | undefined,
+  right: ThreadGroupMainControls | undefined,
+) {
+  return (
+    left === right || (left !== undefined && right !== undefined && left.canEdit === right.canEdit)
+  );
+}
+
+function prefixMenuIds(entry: MenuEntry): MenuEntry {
+  return {
+    ...entry,
+    id: `${GROUP_MAIN_ACTION_PREFIX}${entry.id}`,
+    ...(entry.children === undefined ? {} : { children: entry.children.map(prefixMenuIds) }),
+  };
+}
+
 /** What a listed card reads and does beyond drawing its thread. */
 interface ThreadCardLive {
   readonly hostPressure: ThreadHostPressureNote | null;
@@ -747,6 +833,7 @@ interface ThreadCardProps {
   readonly outline?: ThreadGroupRow | undefined;
   /** The card's colors on its surface; the screen's when omitted. */
   readonly tone?: ThreadRowTone;
+  readonly heading?: ThreadListGroupHeading | undefined;
   /** Omitted for a sample in the Thread rows preview: its badges and status do nothing. */
   readonly live?: ThreadCardLive;
   /** Replaces the project icon in place (multi-select checkbox without shifting titles). */
@@ -793,6 +880,8 @@ function slimIssuesContent(
     pr: null,
     environmentLabel: null,
     environmentMachine: undefined,
+    role: null,
+    model: null,
     agents: null,
     subagents: 0,
     timeLabel: "",
@@ -838,9 +927,16 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
+  const layout = outline?.differences.layout ?? context.rowLayout;
+  const heading = props.heading;
   return (
     <ThreadRowLines
-      layout={outline?.differences.layout ?? context.rowLayout}
+      layout={heading ? withoutSidebarRowItem(layout, "projectIcon") : layout}
+      groupSummary={
+        heading?.summary && heading.summary.count > 0 ? (
+          <ThreadGroupSummary summary={heading.summary} partial={heading.partial} tone={tone} />
+        ) : undefined
+      }
       projectIconReplacement={props.projectIconReplacement}
       content={{
         tone,
@@ -876,6 +972,8 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
               },
         environmentLabel: context.environmentLabel,
         environmentMachine: context.machine,
+        role: heading ? "main" : (thread.role ?? null),
+        model: shortModelName(thread.modelSelection.model),
         agents: provider,
         subagents: thread.runningSubagentCount ?? 0,
         timeLabel: props.timeLabel,
@@ -953,6 +1051,37 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         )
       }
     />
+  );
+}
+
+function groupStatusEntry(group: GroupStatus) {
+  if (group.status === "working" && group.goal) return GOAL_STATUS;
+  return STATUS_BY_STATUS[group.status] ?? (group.unread ? DONE_STATUS : undefined);
+}
+
+function ThreadGroupSummary(props: {
+  readonly summary: NonNullable<ThreadListGroupHeading["summary"]>;
+  readonly partial: boolean;
+  readonly tone: ThreadRowTone;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { summary, tone } = props;
+  const entry = summary.status === null ? undefined : groupStatusEntry(summary.status);
+  return (
+    <View layout={GROUP_SUMMARY_LAYOUT}>
+      <Text fontSize={13} color={tone.tertiary} numberOfLines={1} iosRenderer="core-text">
+        {`${summary.count}${props.partial ? "+" : ""}`}
+      </Text>
+      {entry === undefined ? null : (
+        <LabelledIcon
+          name={entry.icon}
+          label={m(entry.label)}
+          size={13}
+          color={tone.status ?? entry.color(theme)}
+        />
+      )}
+    </View>
   );
 }
 
@@ -1127,15 +1256,11 @@ function defaultThreadCard(
           >
             {error.text}
           </Text>
-        ) : context.environmentLabel !== null ? (
-          <View layout={ENV_ROW_LAYOUT}>
-            {context.machine === undefined ? null : (
-              <Icon
-                name={ENVIRONMENT_MACHINE_SYMBOLS[context.machine]}
-                size={13}
-                color={tone.tertiary}
-                opacity={fadeOpacity}
-              />
+        ) : null}
+        {error === null ? (
+          <View layout={MODEL_ROW_LAYOUT}>
+            {thread.role == null ? null : (
+              <ThreadRoleIcon role={thread.role} color={tone.tertiary} opacity={fadeOpacity} />
             )}
             <Text
               fontSize={13}
@@ -1145,11 +1270,13 @@ function defaultThreadCard(
               layout={FLEX_SHRINK_ONE_LAYOUT}
               style={fadeStyle}
             >
-              {context.environmentLabel}
+              {shortModelName(thread.modelSelection.model)}
             </Text>
           </View>
-        ) : (
-          <View layout={FLEX_ONE_LAYOUT} />
+        ) : thread.role == null ? null : (
+          <View layout={ERROR_ROLE_LAYOUT}>
+            <ThreadRoleIcon role={thread.role} color={tone.tertiary} opacity={fadeOpacity} />
+          </View>
         )}
         <Pressable
           isUserInteractionEnabled={pr !== null}
@@ -1213,10 +1340,36 @@ function defaultThreadCard(
   );
 }
 
+function ThreadGroupChevron(props: {
+  readonly name: string;
+  readonly collapsed: boolean;
+  readonly color: string;
+  readonly onToggle: () => void;
+}) {
+  const m = useMessages();
+  return (
+    <Pressable onPress={props.onToggle} layout={GROUP_CHEVRON_PRESS_LAYOUT}>
+      <View layout={GROUP_CHEVRON_ICON_LAYOUT}>
+        <LabelledIcon
+          name={props.collapsed ? "chevron.right" : "chevron.down"}
+          label={
+            props.collapsed
+              ? m(msg`Expand ${{ name: props.name }}`)
+              : m(msg`Collapse ${{ name: props.name }}`)
+          }
+          size={12}
+          color={props.color}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 const GROUP_RAIL_OPACITY = { idle: 0.2, active: 0.4 } as const;
 const GROUP_RAIL_ANDROID_LIGHT_OPACITY = { idle: 0.3, active: 0.5 } as const;
 
 function ThreadGroupRail(props: {
+  readonly stem?: boolean;
   readonly end: boolean;
   readonly active: boolean;
   readonly sidebarPane: boolean;
@@ -1235,13 +1388,21 @@ function ThreadGroupRail(props: {
       layout={sidebarPane ? GROUP_RAIL_SIDEBAR_LAYOUT : GROUP_RAIL_SCREEN_LAYOUT}
       style={{ opacity }}
     >
-      {end ? null : <View layout={GROUP_RAIL_CONTINUATION_LAYOUT} style={{ background: color }} />}
-      <View layout={GROUP_RAIL_ELBOW_CLIP_LAYOUT}>
-        <View
-          layout={GROUP_RAIL_ELBOW_INNER_LAYOUT}
-          style={{ borderColor: color, cornerRadius: GROUP_RAIL_RADIUS }}
-        />
-      </View>
+      {props.stem ? (
+        <View layout={GROUP_RAIL_STEM_LAYOUT} style={{ background: color }} />
+      ) : (
+        <>
+          {end ? null : (
+            <View layout={GROUP_RAIL_CONTINUATION_LAYOUT} style={{ background: color }} />
+          )}
+          <View layout={GROUP_RAIL_ELBOW_CLIP_LAYOUT}>
+            <View
+              layout={GROUP_RAIL_ELBOW_INNER_LAYOUT}
+              style={{ borderColor: color, cornerRadius: GROUP_RAIL_RADIUS }}
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -1249,6 +1410,7 @@ function ThreadGroupRail(props: {
 export interface ThreadRowData {
   readonly item: ThreadListThreadRow;
   readonly context: ThreadRowContext;
+  readonly groupMain?: ThreadGroupMainControls | undefined;
   /** The thread jump shortcut, while its modifier is held. */
   readonly jumpHint?: string | undefined;
 }
@@ -1257,6 +1419,7 @@ export function threadRowsEqual(left: ThreadRowData, right: ThreadRowData): bool
   return (
     left.jumpHint === right.jumpHint &&
     threadListRowsAreEqual(left.item, right.item) &&
+    groupMainControlsEqual(left.groupMain, right.groupMain) &&
     threadRowContextsEqual(left.context, right.context)
   );
 }
@@ -1314,6 +1477,8 @@ function ThreadListRowView(props: ThreadRowData) {
       : noSnoozePresets;
 
   const outline = item.item.outline;
+  const groupMain = props.groupMain;
+  const heading = groupMain === undefined ? undefined : item.item.groupHeading;
 
   const handleAction = (
     id: string,
@@ -1434,6 +1599,19 @@ function ThreadListRowView(props: ThreadRowData) {
           snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
         );
     }
+    if (id.startsWith(GROUP_MAIN_ACTION_PREFIX)) {
+      if (heading) {
+        runThreadGroupEditAction(id.slice(GROUP_MAIN_ACTION_PREFIX.length), heading, navigation);
+      }
+      return;
+    }
+    if (id.startsWith(ROLE_ACTION_PREFIX)) {
+      const choice = threadRoleChoices.find(
+        ({ role }) => `${ROLE_ACTION_PREFIX}${role ?? "none"}` === id,
+      );
+      if (choice) void setThreadRole(thread, choice.role);
+      return;
+    }
     if (id.startsWith("group:join:")) {
       const groupId = id.slice("group:join:".length);
       const group = appAtomRegistry
@@ -1508,9 +1686,21 @@ function ThreadListRowView(props: ThreadRowData) {
         config?.environment.capabilities.threadProjectFromScratch === true,
       canGroupThreads,
       threadGroups,
+      canSetRole: canOperate && config?.environment.capabilities.threadRoles === true,
       resolve: m,
     });
-    return triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
+    const threadEntries = triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
+    if (!heading || !groupMain) return threadEntries;
+
+    return [
+      ...threadEntries,
+      {
+        id: GROUP_MAIN_MENU_ID,
+        title: m(msg({ context: "submenu of actions on a thread group" })`Group`),
+        systemImage: "list.bullet.indent",
+        children: threadGroupEditEntries(groupMain.canEdit, m).map(prefixMenuIds),
+      },
+    ];
   };
 
   const customButtons = hasDefaultThreadSwipes(context.threadSwipes)
@@ -1687,31 +1877,48 @@ function ThreadListRowView(props: ThreadRowData) {
         ? SIDEBAR_CARD_CONTAINER_LAYOUT
         : CARD_CONTAINER_LAYOUT
       : null;
+  const mutedColor = sidebarPane ? theme.drawerForegroundMuted : theme.muted;
+  const groupedContent = grouped ? (
+    <>
+      {threadCardLines(
+        {
+          thread,
+          wokeAt: item.item.wokeAt,
+          pinned: item.item.pinned,
+          hasQueuedMessages: item.hasQueuedMessages,
+          timeLabel: item.timeLabel,
+          context,
+          tone,
+          live,
+          outline,
+          heading,
+        },
+        theme,
+        m,
+      )}
+      {snoozedRow && item.snoozeWakeLabelText ? (
+        <Text fontSize={12} color={tone.muted}>
+          {item.snoozeWakeLabelText}
+        </Text>
+      ) : null}
+    </>
+  ) : null;
   const body =
     cardLayout !== null ? (
       grouped ? (
-        <View layout={GROUP_CONTENT_LAYOUT}>
-          {threadCardLines(
-            {
-              thread,
-              wokeAt: item.item.wokeAt,
-              pinned: item.item.pinned,
-              hasQueuedMessages: item.hasQueuedMessages,
-              timeLabel: item.timeLabel,
-              context,
-              tone,
-              live,
-              outline,
-            },
-            theme,
-            m,
-          )}
-          {snoozedRow && item.snoozeWakeLabelText ? (
-            <Text fontSize={12} color={tone.muted}>
-              {item.snoozeWakeLabelText}
-            </Text>
-          ) : null}
-        </View>
+        heading && groupMain ? (
+          <View layout={GROUP_MAIN_LAYOUT}>
+            <ThreadGroupChevron
+              name={heading.group.name}
+              collapsed={heading.collapsed}
+              color={mutedColor}
+              onToggle={groupMain.onToggle}
+            />
+            <View layout={GROUP_MAIN_CONTENT_LAYOUT}>{groupedContent}</View>
+          </View>
+        ) : (
+          <View layout={GROUP_CONTENT_LAYOUT}>{groupedContent}</View>
+        )
       ) : (
         (usesCustomLayout ? threadCardLines : defaultThreadCard)(
           {
@@ -1869,12 +2076,14 @@ function ThreadListRowView(props: ThreadRowData) {
       {outline?.color ? (
         <ThreadGroupTint
           color={outline.color}
+          heading={heading !== undefined}
           end={item.item.groupEnd === true}
           inset={sidebarPane ? 0 : 8}
         />
       ) : null}
-      {grouped ? (
+      {grouped && !(heading && (item.item.groupEnd === true || selectionMode)) ? (
         <ThreadGroupRail
+          stem={heading !== undefined}
           end={item.item.groupEnd === true}
           active={item.item.groupActive === true}
           sidebarPane={sidebarPane}
@@ -1904,6 +2113,15 @@ function ThreadListRowView(props: ThreadRowData) {
               : m(msg`${{ title: thread.title }} (not selected)`)
           }
         />
+        {heading && groupMain ? (
+          <View
+            layout={
+              sidebarPane ? SIDEBAR_SELECTION_CHEVRON_LAYOUT : SCREEN_SELECTION_CHEVRON_LAYOUT
+            }
+          >
+            <Pressable onPress={groupMain.onToggle} layout={SELECTION_CHEVRON_PRESS_LAYOUT} />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -1997,6 +2215,7 @@ function threadRowMenu(input: {
   readonly canTurnIntoProject: boolean;
   readonly canGroupThreads: boolean;
   readonly threadGroups: ReadonlyArray<ThreadGroup>;
+  readonly canSetRole: boolean;
   readonly resolve: MessageResolver;
 }): MenuEntry[] {
   const { thread, context, resolve: m } = input;
@@ -2127,9 +2346,23 @@ function threadRowMenu(input: {
         : []),
     ];
   })();
+  const roleMenuItems: RowMenuAction[] = input.canSetRole
+    ? [
+        {
+          id: "role-menu",
+          title: m(msg("Set role")),
+          image: "git.issue",
+          subactions: threadRoleChoices.map(({ role, label }) => ({
+            id: `${ROLE_ACTION_PREFIX}${role ?? "none"}`,
+            title: m(label),
+            on: (thread.role ?? null) === role,
+          })),
+        },
+      ]
+    : [];
   const groupsUnderMore = Platform.OS === "ios";
   const organizeBase: RowMenuAction[] = [
-    ...(groupsUnderMore ? [] : groupMenuItems),
+    ...(groupsUnderMore ? [] : [...groupMenuItems, ...roleMenuItems]),
     ...(input.canMoveWorkspace
       ? [
           {
@@ -2180,7 +2413,9 @@ function threadRowMenu(input: {
     { id: "copy-thread-id", title: m(msg("Copy thread ID")), image: "doc.on.doc" },
   ];
   const shared = {
-    secondary: groupsUnderMore ? [...secondaryMeta, ...groupMenuItems] : secondaryMeta,
+    secondary: groupsUnderMore
+      ? [...secondaryMeta, ...groupMenuItems, ...roleMenuItems]
+      : secondaryMeta,
     handOff,
     destructive: [DELETE],
   };

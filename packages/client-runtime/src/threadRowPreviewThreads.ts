@@ -72,6 +72,9 @@ const BRANCHES = [
   "fix/sidebar-jumps-when-the-window-is-resized-in-split-view",
 ] as const;
 
+const MODELS = ["claude-opus-5-6", "claude-fable-5-2", "gpt-6.1-sol"] as const;
+const ROLES = ["do", null, "rew", "ex"] as const;
+
 /** A fixed set covering every status, so the first look at the preview shows each one. */
 const EXAMPLES: ReadonlyArray<PreviewSpec> = [
   {
@@ -278,7 +281,8 @@ function previewThread(
     projectId: project.id,
     title: title,
     providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "preview" },
+    modelSelection: { instanceId: providerInstanceId, model: MODELS[index % MODELS.length]! },
+    role: ROLES[index % ROLES.length]!,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: spec.branch,

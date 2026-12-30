@@ -10,7 +10,9 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 import {
   BotIcon,
+  BoxIcon,
   ChevronDownIcon,
+  CircleDotIcon,
   ClockIcon,
   FolderIcon,
   GitBranchIcon,
@@ -853,6 +855,8 @@ const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> =
   projectIcon: SquareDashedIcon,
   projectName: FolderIcon,
   environment: LaptopIcon,
+  role: CircleDotIcon,
+  model: BoxIcon,
   branch: GitBranchIcon,
   terminals: TerminalIcon,
   subagents: BotIcon,

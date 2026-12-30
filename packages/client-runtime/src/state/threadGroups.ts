@@ -1,6 +1,7 @@
 import { resolveSidebarRowLayout, type SidebarRowLayout } from "../threadRowLayout.ts";
-import type { ProjectIconColor, ThreadGroup } from "@t3tools/contracts";
+import type { ProjectIconColor, ThreadGroup, ThreadRole } from "@t3tools/contracts";
 import { foldSearchText } from "@t3tools/shared/path";
+import { msg } from "gt-i18n";
 import {
   legacyThreadPullRequestKey,
   resolveThreadCurrentPullRequestLink,
@@ -8,7 +9,16 @@ import {
   visibleThreadPullRequests,
 } from "../threadPullRequests.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { movedThreadCopyKeys } from "./movedThreadCopies.ts";
 import type { ThreadListSection } from "./threadList.ts";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+  type ThreadListStatus,
+} from "./threadStatus.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
+import { threadKey } from "./entities.ts";
 
 type Grouped = { readonly group?: ThreadGroup | null | undefined };
 
@@ -34,12 +44,17 @@ export function threadGroups<T extends Grouped>(threads: readonly T[]) {
 // Each block takes its highest member's position in the shelf order. With `groupsFirst`, the
 // blocks keep that order but list before every ungrouped thread. Pinned keeps the order of its
 // pins, and Settled the order it pages in, so neither asks for it.
-export function adjacentGroupMembers<T extends Grouped>(
+export function adjacentGroupMembers<T extends Grouped & Partial<GroupMainCandidate> & ThreadIds>(
   threads: readonly T[],
   groupsFirst = false,
+  mainOf?: (groupId: string) => ThreadIdentity | null,
 ): readonly T[] {
   const groups = threadGroups(threads);
   if (groups.size === 0) return threads;
+  for (const [id, members] of groups) {
+    const main = mainOf ? mainOf(id) : resolveGroupMain(members);
+    groups.set(id, mainFirst(members, main));
+  }
   if (groupsFirst)
     return [...groups.values()].flat().concat(threads.filter((thread) => !thread.group));
   const result: T[] = [];
@@ -52,6 +67,18 @@ export function adjacentGroupMembers<T extends Grouped>(
     }
   }
   return result;
+}
+
+function mainFirst<T extends ThreadIds>(members: T[], main: ThreadIds | null): T[] {
+  const listed = main && members.find((thread) => isSameThread(thread, main));
+  return listed ? [listed, ...members.filter((thread) => thread !== listed)] : members;
+}
+
+type ThreadIdentity = Pick<EnvironmentThreadShell, "environmentId" | "id">;
+type ThreadIds = Partial<Readonly<Record<keyof ThreadIdentity, string>>>;
+
+export function isSameThread(a: ThreadIds, b: ThreadIds) {
+  return a.id === b.id && a.environmentId === b.environmentId;
 }
 
 // A pinned member keeps the whole group in Pinned. Snoozed and settled members are not passed in:
@@ -101,6 +128,200 @@ export function threadGroupPinTargets<T extends Pinnable>(
     : members;
 }
 
+export type GroupMainCandidate = Pick<EnvironmentThreadShell, "createdBy"> & {
+  readonly role?: ThreadRole | null | undefined;
+};
+
+export function resolveGroupMain<T extends GroupMainCandidate>(members: readonly T[]): T | null {
+  const explicit = members.filter((thread) => thread.role === "main");
+  const candidates =
+    explicit.length > 0 ? explicit : members.filter((thread) => thread.createdBy === "user");
+
+  return candidates.length === 1 ? candidates[0]! : null;
+}
+
+type ShelfCandidate = Grouped &
+  GroupMainCandidate &
+  Parameters<typeof effectiveSnoozed>[0] &
+  Pick<EnvironmentThreadShell, "environmentId" | "id" | "archivedAt" | "settledOverride"> & {
+    readonly handoff?: EnvironmentThreadShell["handoff"];
+  };
+
+type ActionCandidate = ShelfCandidate & Pick<EnvironmentThreadShell, "pinnedAt">;
+
+export type ThreadGroupShelf = "active" | "snoozed" | "settled";
+
+function threadGroupShelf(
+  thread: ShelfCandidate,
+  now: string,
+  queuedThreadKeys?: ReadonlySet<string> | undefined,
+): ThreadGroupShelf {
+  if (effectiveSnoozed(thread, { now })) return "snoozed";
+  const settled =
+    thread.settledOverride === "settled" &&
+    queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) !== true;
+  return settled ? "settled" : "active";
+}
+
+export function threadGroupSectionShelf(section: ThreadListSection): ThreadGroupShelf {
+  return section === "snoozed" || section === "settled" ? section : "active";
+}
+
+function countedThreads<T extends ShelfCandidate>(threads: readonly T[]): readonly T[] {
+  const unarchived = threads.filter((thread) => thread.archivedAt === null);
+  const moved = movedThreadCopyKeys(unarchived);
+  if (moved.size === 0) return unarchived;
+  return unarchived.filter(
+    (thread) => !moved.has(threadKey({ environmentId: thread.environmentId, threadId: thread.id })),
+  );
+}
+
+export type ThreadGroupMains<T = ThreadIdentity> = (
+  groupId: string,
+  shelf: ThreadGroupShelf,
+) => T | null;
+
+export function threadGroupMains<T extends ShelfCandidate>(
+  listThreads: () => readonly T[],
+  now: string,
+  queuedThreadKeys?: ReadonlySet<string> | undefined,
+): ThreadGroupMains<T> {
+  let mains: ReadonlyMap<string, T> | null = null;
+
+  const resolve = () => {
+    const resolved = new Map<string, T>();
+    const grouped = countedThreads(listThreads()).filter((thread) => thread.group);
+    for (const shelf of ["active", "snoozed", "settled"] as const) {
+      const members = grouped.filter(
+        (thread) => threadGroupShelf(thread, now, queuedThreadKeys) === shelf,
+      );
+      for (const [groupId, listed] of threadGroups(members)) {
+        const main = resolveGroupMain(listed);
+        if (main) resolved.set(`${shelf}:${groupId}`, main);
+      }
+    }
+    return resolved;
+  };
+
+  return (groupId, shelf) => (mains ??= resolve()).get(`${shelf}:${groupId}`) ?? null;
+}
+
+export type ThreadGroupAction = "settle" | "unsettle" | "snooze" | "unsnooze" | "pin" | "unpin";
+
+export function threadActionTargets<T extends ActionCandidate>(
+  thread: T,
+  threads: readonly T[],
+  action: ThreadGroupAction,
+  now: string,
+  queuedThreadKeys?: ReadonlySet<string> | undefined,
+): readonly T[] {
+  const groupId = thread.group?.id;
+  if (groupId === undefined) return [thread];
+
+  const shelf = (member: T) => threadGroupShelf(member, now, queuedThreadKeys);
+  const isThread = (member: T) => isSameThread(member, thread);
+
+  const counted = countedThreads(threads);
+  const main = threadGroupMains(() => counted, now, queuedThreadKeys)(groupId, shelf(thread));
+  if (main === null || !isThread(main)) return [thread];
+
+  const covers: Record<ThreadGroupAction, (member: T) => boolean> = {
+    settle: (member) => member.settledOverride !== "settled",
+    unsettle: (member) => member.settledOverride === "settled",
+    snooze: (member) => shelf(member) === shelf(thread),
+    unsnooze: (member) => shelf(member) === "snoozed",
+    pin: (member) => shelf(member) === shelf(thread) && member.pinnedAt == null,
+    unpin: (member) => member.pinnedAt != null,
+  };
+  return counted.filter(
+    (member) => member.group?.id === groupId && (isThread(member) || covers[action](member)),
+  );
+}
+
+export const threadRoleLabels = {
+  main: msg({ context: "thread role" })`main`,
+  ex: msg({ context: "thread role" })`ex`,
+  do: msg({ context: "thread role" })`do`,
+  rew: msg({ context: "thread role" })`rew`,
+  none: msg({ context: "thread role" })`none`,
+} as const;
+
+export const threadRoleChoices: ReadonlyArray<{
+  readonly role: ThreadRole | null;
+  readonly label: (typeof threadRoleLabels)[keyof typeof threadRoleLabels];
+}> = [
+  { role: "main", label: threadRoleLabels.main },
+  { role: "ex", label: threadRoleLabels.ex },
+  { role: "do", label: threadRoleLabels.do },
+  { role: "rew", label: threadRoleLabels.rew },
+  { role: null, label: threadRoleLabels.none },
+];
+
+export type GroupSummaryMember = ThreadListRowStatusInput &
+  Pick<EnvironmentThreadShell, "environmentId" | "id" | "goal" | "lastVisitedAt">;
+
+export interface GroupStatus {
+  readonly status: ThreadListStatus;
+  readonly unread: boolean;
+  readonly goal: boolean;
+}
+
+export interface GroupSummary {
+  readonly count: number;
+  /** The most urgent status among those members, or null when all are idle. */
+  readonly status: GroupStatus | null;
+}
+
+const GROUP_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
+  input: 0,
+  approval: 1,
+  action: 2,
+  request: 3,
+  limited: 4,
+  failed: 5,
+  preparing: 6,
+  working: 6,
+  waiting: 7,
+};
+const UNREAD_DONE_RANK = 8;
+
+function mostUrgentStatus<T extends GroupSummaryMember>(
+  threads: readonly T[],
+  lastVisitedAt: (thread: T) => string | null | undefined,
+): GroupStatus | null {
+  let best: GroupStatus | null = null;
+  let bestRank = Number.POSITIVE_INFINITY;
+
+  for (const thread of threads) {
+    const row = { ...thread, lastVisitedAt: lastVisitedAt(thread) };
+    const status = resolveThreadListRowStatus(row);
+    const unread = status === "ready" && hasUnseenCompletion(row);
+    const rank = unread ? UNREAD_DONE_RANK : GROUP_STATUS_RANK[status];
+
+    if (rank !== undefined && rank < bestRank) {
+      best = { status, unread, goal: thread.goal?.status === "active" };
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+/**
+ * What a group's heading says about its members besides main. `lastVisitedAt` lets a client merge
+ * a visit only this device knows about.
+ */
+export function groupSummary<T extends GroupSummaryMember>(
+  members: readonly T[],
+  main: T | null,
+  lastVisitedAt: (thread: T) => string | null | undefined = (thread) => thread.lastVisitedAt,
+): GroupSummary {
+  const others = members.filter(
+    (thread) => thread.id !== main?.id || thread.environmentId !== main.environmentId,
+  );
+
+  return { count: others.length, status: mostUrgentStatus(others, lastVisitedAt) };
+}
+
 type GroupMember = Pick<
   EnvironmentThreadShell,
   | "environmentId"
@@ -123,13 +344,12 @@ function pullRequestIdentity(thread: GroupMember) {
   return legacy ? threadPullRequestKeyOf(legacyThreadPullRequestKey(legacy)) : null;
 }
 
-/** The traits that differ between the members of a group. Mobile rows show only these. */
+/** The traits that differ between the members of a group. */
 export interface GroupDifferences {
   readonly environment: boolean;
   readonly model: boolean;
   readonly pullRequest: boolean;
   readonly project: boolean;
-  /** Two or more traits differ, so they take a line under the title. */
   readonly multiline: boolean;
   readonly layout: SidebarRowLayout;
 }
@@ -137,31 +357,36 @@ export interface GroupDifferences {
 // One shared object for each combination, so a row re-renders only when its traits change.
 const DIFFERENCES: readonly GroupDifferences[] = Array.from({ length: 16 }, (_, mask) => {
   const [environment, model, pullRequest, project] = [1, 2, 4, 8].map((bit) => (mask & bit) !== 0);
-  const multiline = Number(environment) + Number(model) + Number(pullRequest) > 1;
   const top = [
     ...(project ? ["projectIcon"] : []),
     "title",
     ...(pullRequest ? ["pullRequest"] : []),
   ];
-  const detail = [...(environment ? ["environment:wide"] : []), ...(model ? ["agents"] : [])];
+  const detail = [
+    "role",
+    "model",
+    ...(environment ? ["environment:wide"] : []),
+    "spacer",
+    "subagents",
+    ...(model ? ["agents"] : []),
+  ];
   return {
     environment: environment!,
     model: model!,
     pullRequest: pullRequest!,
     project: project!,
-    multiline,
+    multiline: true,
     // An item takes its first place, so a trait placed above is not hidden.
     layout: resolveSidebarRowLayout({
-      top: multiline ? top : [...top, ...detail],
-      bottom: multiline ? detail : [],
-      keep: multiline ? ["bottom"] : [],
+      top,
+      bottom: detail,
+      keep: ["bottom"],
       hidden: [
         "projectIcon",
         "projectName",
         "environment",
         "branch",
         "terminals",
-        "subagents",
         "pullRequest",
         "issues",
         "agents",

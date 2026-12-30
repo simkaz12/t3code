@@ -5,7 +5,8 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import { threadRoleLabels } from "@t3tools/client-runtime/state/thread-groups";
+import type { EnvironmentId, EnvironmentMachineKind, ThreadRole } from "@t3tools/contracts";
 import {
   findSearchTokenRanges,
   splitSearchText,
@@ -15,6 +16,7 @@ import type { ReactNode } from "react";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 
+import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ProjectFavicon, type ProjectFaviconSource } from "../../ui/ProjectFavicon.tsx";
@@ -34,6 +36,76 @@ const MACHINE_SYMBOLS: Record<EnvironmentMachineKind, string> = {
   "mac-mini": "macmini",
   "mac-studio": "macstudio",
 };
+
+export const THREAD_ROLE_ICONS: Record<ThreadRole, string> = {
+  main: "git.issue",
+  ex: "magnifyingglass",
+  do: "chevron.left.forwardslash.chevron.right",
+  rew: "eye",
+};
+
+const HIDDEN_LABEL_LAYOUT = {
+  position: "absolute" as const,
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+};
+const iconBoxLayouts = new Map<number, { readonly width: number; readonly height: number }>();
+
+function iconBoxLayout(size: number) {
+  let layout = iconBoxLayouts.get(size);
+  if (layout === undefined) {
+    layout = { width: size, height: size };
+    iconBoxLayouts.set(size, layout);
+  }
+  return layout;
+}
+
+export function LabelledIcon(props: {
+  readonly name: string;
+  readonly label: string;
+  readonly size: number;
+  readonly color: string;
+  readonly opacity?: number;
+}) {
+  return (
+    <View layout={iconBoxLayout(props.size)}>
+      <Icon
+        name={props.name}
+        size={props.size}
+        color={props.color}
+        {...(props.opacity === undefined ? {} : { opacity: props.opacity })}
+      />
+      <Text
+        fontSize={props.size}
+        color="#00000000"
+        numberOfLines={1}
+        iosRenderer="label"
+        layout={HIDDEN_LABEL_LAYOUT}
+      >
+        {props.label}
+      </Text>
+    </View>
+  );
+}
+
+export function ThreadRoleIcon(props: {
+  readonly role: ThreadRole;
+  readonly color: string;
+  readonly opacity: number;
+}) {
+  const m = useMessages();
+  return (
+    <LabelledIcon
+      name={THREAD_ROLE_ICONS[props.role]}
+      label={m(threadRoleLabels[props.role])}
+      size={13}
+      color={props.color}
+      opacity={props.opacity}
+    />
+  );
+}
 
 // One object per shape, so a re-rendered row hands the native view the layout it already has.
 const lineLayouts = new Map<number, ReturnType<typeof makeLineLayout>>();
@@ -199,6 +271,8 @@ export interface ThreadRowItemContent {
   readonly pr: ThreadRowPrDisplay | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine: EnvironmentMachineKind | undefined;
+  readonly role: ThreadRole | null;
+  readonly model: string | null;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
     readonly historyDrivers: ReadonlyArray<string>;
@@ -213,6 +287,7 @@ function isTextItem(token: SidebarRowToken): boolean {
   return (
     token.id === "title" ||
     token.id === "projectName" ||
+    token.id === "model" ||
     (token.id === "environment" && token.form !== "compact") ||
     (token.id === "branch" && token.form !== "compact")
   );
@@ -336,6 +411,25 @@ export function renderThreadRowToken(
         </View>
       );
     }
+    case "role":
+      return content.role === null ? null : (
+        <ThreadRoleIcon role={content.role} color={tertiary} opacity={opacity} />
+      );
+    case "model":
+      if (!content.model) return null;
+      return (
+        <Text
+          fontSize={13}
+          lineHeight={METADATA_LINE_HEIGHT}
+          color={tertiary}
+          numberOfLines={1}
+          iosRenderer="core-text"
+          ellipsizeMode="tail"
+          style={dimStyle}
+        >
+          {content.model}
+        </Text>
+      );
     case "branch": {
       if (!content.branch) return null;
       const branchIcon = content.isWorktree ? (
@@ -478,6 +572,7 @@ export function ThreadRowLines(props: {
   readonly status?: ReactNode;
   readonly topTrailing?: ReactNode;
   readonly belowTitle?: ReactNode;
+  readonly groupSummary?: ReactNode;
 }) {
   const theme = useTheme();
   const { content, layout } = props;
@@ -560,6 +655,23 @@ export function ThreadRowLines(props: {
       );
     });
 
+  const renderLine = (
+    line: (typeof VISIBLE_ROW_LINES)[number],
+    tokens: ReadonlyArray<SidebarRowToken>,
+    onTitleLine: boolean,
+  ) => {
+    if (line !== "bottom" || !props.groupSummary) return renderItems(tokens, onTitleLine);
+    const provider = tokens.findIndex((token) => token.id === "agents");
+    const split = provider === -1 ? tokens.length : provider;
+    return (
+      <>
+        {renderItems(tokens.slice(0, split), onTitleLine)}
+        {props.groupSummary}
+        {renderItems(tokens.slice(split), onTitleLine)}
+      </>
+    );
+  };
+
   const firstLine = VISIBLE_ROW_LINES.find((line) => lines[line] !== null);
   return (
     <>
@@ -592,13 +704,14 @@ export function ThreadRowLines(props: {
                   >
                     {props.error.text}
                   </Text>
-                  {renderItems(
+                  {renderLine(
+                    line,
                     shown.filter((token) => !isTextItem(token) && token.id !== "spacer"),
                     isTitleLine,
                   )}
                 </>
               ) : (
-                renderItems(shown, isTitleLine)
+                renderLine(line, shown, isTitleLine)
               )}
               {line === "top" && showsTopTrailing ? (
                 <View layout={isTitleLine ? TITLE_TRAILING_LAYOUT : METADATA_TRAILING_LAYOUT}>

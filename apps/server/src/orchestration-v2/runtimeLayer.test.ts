@@ -3392,6 +3392,21 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         DateTime.toEpochMillis(untaggedShell.updatedAt),
       );
 
+      for (const role of ["ex", null] as const) {
+        yield* orchestrator.dispatch({
+          type: "thread.role.set",
+          commandId: CommandId.make(`runtime-layer-lifecycle-role-${role}`),
+          threadId,
+          role,
+        });
+        const shell = shellOf(yield* orchestrator.getShellSnapshot());
+        assert.strictEqual(shell.role, role);
+        assert.equal(
+          DateTime.toEpochMillis(shell.updatedAt),
+          DateTime.toEpochMillis(untaggedShell.updatedAt),
+        );
+      }
+
       const group = { id: "handoff", name: "Remote work" };
       const setGroup = (commandId: string, expectedGroup: typeof group | null = null) =>
         orchestrator.dispatch({

@@ -147,6 +147,7 @@ vi.mock("./useSettings", () => ({
 }));
 vi.mock("./useThreadActions", () => ({
   canTurnThreadIntoProject: () => false,
+  readThreadActionGates: () => ({ permitted: undefined, canSnoozeNow: true }),
   useThreadActions: () =>
     Object.fromEntries(
       [

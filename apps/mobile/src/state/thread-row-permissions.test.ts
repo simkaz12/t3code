@@ -84,6 +84,7 @@ describe("createThreadRowPermissionsAtom", () => {
       canShareWithGuest: true,
       canMoveThreads: true,
       canGroupThreads: false,
+      canSetThreadRole: false,
     });
     expect(granted.get(ENV_B)).toBe(previousB);
 
@@ -96,7 +97,44 @@ describe("createThreadRowPermissionsAtom", () => {
       canShareWithGuest: false,
       canMoveThreads: false,
       canGroupThreads: false,
+      canSetThreadRole: false,
     });
     expect(deniedB.get(ENV_A)).toBe(granted.get(ENV_A));
+  });
+
+  it("offers Set role on a machine that knows roles, also with Thread groups off", () => {
+    const registry = AtomRegistry.make();
+    const config = (capabilities: { readonly threadRoles?: boolean }, groups: boolean) =>
+      new Map([
+        [
+          ENV_A,
+          {
+            environment: { capabilities },
+            settings: { threadGroupsEnabled: groups },
+          } as unknown as ServerConfig,
+        ],
+      ]);
+    const configs = Atom.make<ReadonlyMap<EnvironmentId, ServerConfig>>(config({}, true));
+    const session = Atom.make<AsyncResult.AsyncResult<AuthSessionState, unknown>>(
+      AsyncResult.success(sessionState([AuthOrchestrationOperateScope])),
+    );
+    const permissionsAtom = createThreadRowPermissionsAtom({
+      environmentIdsAtom: Atom.make<ReadonlyArray<EnvironmentId>>([ENV_A]),
+      configsAtom: configs,
+      sessionStateAtom: () => session,
+      guestSharePermissionAtom: () => Atom.make(false),
+      moveThreadPermissionAtom: () => Atom.make(false),
+    });
+    const canSetThreadRole = () => registry.get(permissionsAtom).get(ENV_A)?.canSetThreadRole;
+    const unmount = registry.mount(permissionsAtom);
+
+    expect(canSetThreadRole()).toBe(false);
+    registry.set(configs, config({ threadRoles: true }, true));
+    expect(canSetThreadRole()).toBe(true);
+    registry.set(configs, config({ threadRoles: true }, false));
+    expect(canSetThreadRole()).toBe(true);
+    registry.set(session, AsyncResult.success(sessionState([])));
+    expect(canSetThreadRole()).toBe(false);
+    unmount();
   });
 });

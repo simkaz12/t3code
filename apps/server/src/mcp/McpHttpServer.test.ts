@@ -41,7 +41,6 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as ProjectService from "../project/ProjectService.ts";
 import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import * as GitManager from "../git/GitManager.ts";
@@ -71,9 +70,6 @@ import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
-import { MemoryClient } from "./toolkits/memory/client.ts";
-import * as MemoryHandlers from "./toolkits/memory/handlers.ts";
-import { MemoryToolkit } from "./toolkits/memory/tools.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -207,19 +203,6 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
   Layer.provideMerge(PreviewAutomationBroker.layer),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-http-server-test-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
-
-const layerMemoryTest = McpHttpServer.toolkitRegistration(MemoryToolkit, MemoryHandlers.layer).pipe(
-  Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-  Layer.provide(
-    Layer.mergeAll(
-      Layer.mock(MemoryClient)({}),
-      Layer.mock(ProjectService.ProjectService)({}),
-      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
-      Layer.mock(ServerSettings.ServerSettingsService)({}),
-      McpToolAccessTestkit.liveThreadsLayer,
-    ),
-  ),
 );
 
 const snapshotResult = {
@@ -547,24 +530,6 @@ it.effect("advertises the compact input schema for every registered tool", () =>
       expect(tool.inputSchema, tool.name).toEqual(advertisedJsonSchema(tools[tool.name]!));
     }
   }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("registers every memory tool with an object-root input schema", () =>
-  Effect.gen(function* () {
-    const server = yield* McpServer.McpServer;
-
-    expect(server.tools.map(({ tool }) => tool.name).toSorted()).toEqual([
-      "memory_answer",
-      "memory_get",
-      "memory_propose",
-      "memory_recall",
-      "memory_release",
-      "memory_take",
-    ]);
-    for (const { tool } of server.tools) {
-      expect(tool.inputSchema.type, tool.name).toBe("object");
-    }
-  }).pipe(Effect.provide(layerMemoryTest)),
 );
 
 it.effect("checks each preview_act action against that action's own input", () =>

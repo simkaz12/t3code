@@ -572,6 +572,13 @@ export function useEnvironmentSupportsReviewFileGroups(environmentId: Environmen
   );
 }
 
+export function readEnvironmentSupportsThreadRoles(environmentId: EnvironmentId): boolean {
+  return (
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
+      .threadRoles === true
+  );
+}
+
 /** Whether the environment's Labs → Thread groups setting is on. */
 export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
   return (
@@ -588,6 +595,10 @@ export function readEnvironmentThreadRefs(
 
 export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
+}
+
+export function readNavigationThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
+  return appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom);
 }
 
 export function readVisibleThreadShells(): ReadonlyArray<EnvironmentThreadShell> {

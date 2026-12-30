@@ -23,7 +23,12 @@ import {
   type ThreadSearchShell,
   type EnvironmentThreadSearchMatch,
 } from "./threadSearch.ts";
-import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
+import {
+  adjacentGroupMembers,
+  placePinnedGroups,
+  threadGroupMains,
+  type ThreadGroupMains,
+} from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
@@ -169,9 +174,11 @@ export type PartitionableThread = Pick<
   EnvironmentThreadShell,
   | "archivedAt"
   | "createdAt"
+  | "createdBy"
   | "environmentId"
   | "handoff"
   | "group"
+  | "role"
   | "hasActionableProposedPlan"
   | "hasPendingApprovals"
   | "hasPendingUserInput"
@@ -202,6 +209,7 @@ export type PartitionableThread = Pick<
 
 export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly threads: readonly T[];
+  readonly listableThreads?: readonly T[] | undefined;
   readonly now: string;
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
@@ -232,6 +240,7 @@ export interface ThreadListPartition<T> {
   readonly settledThreads: readonly T[];
   readonly searchableThreads: readonly T[];
   readonly nextSnoozeWakeAt: string | null;
+  readonly groupMains: ThreadGroupMains;
 }
 
 export function partitionThreadList<T extends PartitionableThread>(
@@ -286,8 +295,19 @@ export function partitionThreadList<T extends PartitionableThread>(
   }
 
   placePinnedGroups(pinned, active);
+  const groupMains = threadGroupMains(
+    () =>
+      filterVisibleThreadListThreads(input.listableThreads ?? input.threads, {
+        delegatedUnderParent: input.delegatedUnderParent,
+      }),
+    input.now,
+    queuedThreadKeys,
+  );
+  const activeMain = (groupId: string) => groupMains(groupId, "active");
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
+    false,
+    activeMain,
   );
   // Project folders show flat rows, so hidden groups must not change send order.
   const activeThreads = input.sortActiveBySend
@@ -298,10 +318,13 @@ export function partitionThreadList<T extends PartitionableThread>(
           : (input.sortSections?.active(active, visibleThreads) ??
               sortActiveThreadsByOrderKey(active, undefined, visibleThreads)),
         true,
+        activeMain,
       );
-  const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
+  const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true, activeMain);
   const snoozedByWake = sortSnoozedThreads(snoozed);
-  const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);
+  const snoozedThreads = adjacentGroupMembers(snoozedByWake, true, (groupId) =>
+    groupMains(groupId, "snoozed"),
+  );
   // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
   // Read before grouping: listing groups first can put a later wake on the first row.
@@ -323,6 +346,7 @@ export function partitionThreadList<T extends PartitionableThread>(
       ...settledThreads,
     ],
     nextSnoozeWakeAt,
+    groupMains,
   };
 }
 
@@ -379,6 +403,7 @@ export interface DeriveThreadListShelvesInput<
   readonly settledLimit: number;
   readonly isListedSettled?: ((thread: T) => boolean) | undefined;
   readonly unloadedSettledCount?: number | undefined;
+  readonly groupMains?: ThreadGroupMains | undefined;
 }
 
 export interface DerivedThreadListShelves<T> {
@@ -422,8 +447,11 @@ export function deriveThreadListShelves<
         );
   const pagedSettled = routeSettled === undefined ? limited : [...limited, routeSettled];
   // A group's shown members list together under one heading, at its newest member's place.
+  const { groupMains } = input;
   const visibleSettledThreads = adjacentGroupMembers(
     pagedSettled.length === input.settledThreads.length ? input.settledThreads : pagedSettled,
+    false,
+    groupMains && ((groupId) => groupMains(groupId, "settled")),
   );
   const renderedSettledThreads = input.settledShelfExpanded
     ? visibleSettledThreads

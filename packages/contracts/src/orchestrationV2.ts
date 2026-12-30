@@ -545,15 +545,6 @@ export const OrchestrationV2LimitRecoveryUpdate = Schema.Struct({
 );
 export type OrchestrationV2LimitRecoveryUpdate = typeof OrchestrationV2LimitRecoveryUpdate.Type;
 
-export const OrchestrationV2ThreadHarvest = Schema.Struct({
-  at: Schema.DateTimeUtc,
-  position: Schema.Int,
-  itemId: Schema.NullOr(Schema.String),
-  runId: Schema.NullOr(RunId),
-  pendingRunId: Schema.NullOr(Schema.String),
-});
-export type OrchestrationV2ThreadHarvest = typeof OrchestrationV2ThreadHarvest.Type;
-
 /**
  * `openedAt` is the latest open time for recency sorting.
  * `score` is an open count that halves every two weeks, as of `scoredAt ?? openedAt`.
@@ -619,6 +610,13 @@ export const sameThreadGroup = (
   b: ThreadGroup | null | undefined,
 ) => a?.id === b?.id && a?.name === b?.name && iconKey(a?.icon) === iconKey(b?.icon);
 
+export const ThreadRole = Schema.Literals(["main", "ex", "do", "rew"]);
+export type ThreadRole = typeof ThreadRole.Type;
+
+export const ThreadRoleInput = ThreadRole.annotate({
+  description: "main, ex (exploration), do (build), rew (review).",
+});
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -671,7 +669,6 @@ export const OrchestrationV2AppThread = Schema.Struct({
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
-  harvest: Schema.optional(Schema.NullOr(OrchestrationV2ThreadHarvest)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -681,6 +678,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  role: Schema.optional(Schema.NullOr(ThreadRole)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -1761,12 +1759,6 @@ export type OrchestrationV2Notification = typeof OrchestrationV2Notification.Typ
 export const OrchestrationV2IdleCompaction = Schema.Literals(["beforeCacheExpires", "onReturn"]);
 export type OrchestrationV2IdleCompaction = typeof OrchestrationV2IdleCompaction.Type;
 
-export const OrchestrationV2HarvestTrigger = Schema.Literals(["idle", "manual"]);
-export type OrchestrationV2HarvestTrigger = typeof OrchestrationV2HarvestTrigger.Type;
-
-export const OrchestrationV2MemoryNotice = Schema.Literals(["tray-empty"]);
-export type OrchestrationV2MemoryNotice = typeof OrchestrationV2MemoryNotice.Type;
-
 /**
  * The pixel sizes of local images an assistant message embeds, keyed by the normalized markdown
  * destination, read once the message finished. Clients size image placeholders from them before
@@ -1784,8 +1776,6 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   senderThreadId: Schema.optional(ThreadId),
   linkedSender: Schema.optional(OrchestrationV2LinkedSender),
   idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
-  harvest: Schema.optional(OrchestrationV2HarvestTrigger),
-  memoryNotice: Schema.optional(OrchestrationV2MemoryNotice),
   /**
    * The message is the script a provider-native workflow run executes, not prose. Clients show
    * the workflow's opening instead and keep the script behind a disclosure.
@@ -2269,8 +2259,6 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       senderThreadId: Schema.optional(ThreadId),
       linkedSender: Schema.optional(OrchestrationV2LinkedSender),
       idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
-      harvest: Schema.optional(OrchestrationV2HarvestTrigger),
-      memoryNotice: Schema.optional(OrchestrationV2MemoryNotice),
       workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
       freshContext: OrchestrationV2Run.fields.freshContext,
       inputIntent: OrchestrationV2UserMessageInputIntent,
@@ -2869,7 +2857,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
-  harvest: Schema.optional(Schema.NullOr(OrchestrationV2ThreadHarvest)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
@@ -2878,6 +2865,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  role: Schema.optional(Schema.NullOr(ThreadRole)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2962,7 +2950,6 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   snoozedUntil: OrchestrationV2ThreadShell.fields.snoozedUntil,
   snoozedAt: OrchestrationV2ThreadShell.fields.snoozedAt,
   limitRecovery: OrchestrationV2ThreadShell.fields.limitRecovery,
-  harvest: OrchestrationV2ThreadShell.fields.harvest,
   pinnedAt: OrchestrationV2ThreadShell.fields.pinnedAt,
   autoSettleDisabledAt: OrchestrationV2ThreadShell.fields.autoSettleDisabledAt,
   pinOrderKey: OrchestrationV2ThreadShell.fields.pinOrderKey,
@@ -2970,6 +2957,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  role: OrchestrationV2ThreadShell.fields.role,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3205,14 +3193,6 @@ export const OrchestrationV2AppThreadJson = OrchestrationV2AppThread.mapFields((
       }),
     ),
   ),
-  harvest: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        ...OrchestrationV2ThreadHarvest.fields,
-        at: Schema.DateTimeUtcFromString,
-      }),
-    ),
-  ),
   lastTitleRegeneration: Schema.optional(
     Schema.NullOr(
       OrchestrationV2LastTitleRegeneration.mapFields((fields) => ({
@@ -3441,14 +3421,6 @@ export const OrchestrationV2ThreadShellJson = OrchestrationV2ThreadShell.mapFiel
       }),
     ),
   ),
-  harvest: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        ...OrchestrationV2ThreadHarvest.fields,
-        at: Schema.DateTimeUtcFromString,
-      }),
-    ),
-  ),
   lastTitleRegeneration: Schema.optional(
     Schema.NullOr(
       OrchestrationV2LastTitleRegeneration.mapFields((fields) => ({
@@ -3669,6 +3641,7 @@ export const OrchestrationV2Command = Schema.Union([
     ),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
+    role: Schema.optional(ThreadRole),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -3802,6 +3775,12 @@ export const OrchestrationV2Command = Schema.Union([
     expectedGroup: Schema.optional(Schema.NullOr(ThreadGroup)),
   }),
   Schema.Struct({
+    type: Schema.Literal("thread.role.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    role: Schema.NullOr(ThreadRole),
+  }),
+  Schema.Struct({
     /** Replaces the thread's tool switches; the next turn starts a session with them. */
     type: Schema.Literal("thread.tool-overrides.set"),
     commandId: CommandId,
@@ -3855,9 +3834,6 @@ export const OrchestrationV2Command = Schema.Union([
     /** Reject unless no message or run has landed on this thread. */
     expectedEmpty: Schema.optional(Schema.Boolean),
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
-    harvest: Schema.optional(Schema.NullOr(OrchestrationV2ThreadHarvest)),
-    /** Merge into the thread's current harvest under the thread lock, keeping its other fields. */
-    harvestPendingRunId: Schema.optional(Schema.NullOr(Schema.String)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   }),
@@ -3985,8 +3961,6 @@ export const OrchestrationV2Command = Schema.Union([
     senderThreadId: Schema.optional(ThreadId),
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
-    harvest: Schema.optional(OrchestrationV2HarvestTrigger),
-    memoryNotice: Schema.optional(OrchestrationV2MemoryNotice),
     /** Start a new provider session without the thread's earlier context. Never steers. */
     freshContext: Schema.optional(Schema.Boolean),
     /** Asks the run for a result as data matching this JSON Schema. Never steers. */

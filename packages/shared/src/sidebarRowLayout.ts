@@ -7,6 +7,8 @@ const SIDEBAR_ROW_ITEM_IDS = [
   "projectIcon",
   "projectName",
   "environment",
+  "role",
+  "model",
   "branch",
   "terminals",
   "pullRequest",
@@ -44,21 +46,11 @@ export type DefaultStoredSidebarRowLayout = Readonly<
 };
 
 // Stored as "id" or "id:form". Spacers may repeat; every other item appears once.
-// The card as it looked before rows could be arranged, so nobody's sidebar changes until they edit
-// it. Running subagents is new; it only shows while a thread runs some.
 export const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "projectName", "spacer", "time"],
   middle: ["title"],
-  bottom: [
-    "environment:wide",
-    "spacer",
-    "terminals",
-    "subagents",
-    "pullRequest",
-    "issues",
-    "agents",
-  ],
-  hidden: ["branch:wide"],
+  bottom: ["role", "model", "spacer", "terminals", "subagents", "pullRequest", "issues", "agents"],
+  hidden: ["environment:wide", "branch:wide"],
 };
 
 // Every client receives the layout in server settings, so it stays small.
@@ -118,6 +110,7 @@ export const SIDEBAR_ROW_LAYOUT_GUIDE = [
   `Lines: top, middle, bottom, and hidden. List each line's items left to right. Items: ${SIDEBAR_ROW_ITEM_IDS.join(", ")}.`,
   "Place every item once, except spacer, which may repeat and fills free space. The title cannot be hidden.",
   'Forms: write "id:form". environment and branch take wide (icon and name) or compact (icon only). title takes truncate (one line) or wrap.',
+  "`role` is the icon of a thread's role in its group, and `model` is the short name of its model.",
   '`keep: ["middle", "bottom"]` gives every row the same height. Without it, a line with nothing to show for a thread folds away.',
   "`agents` is the provider's logo. `time` shows how long ago a thread was active, or its status such as Working.",
   "Each client applies a set once; a later change in that client's Settings wins. `{}` sets the stock layout.",
