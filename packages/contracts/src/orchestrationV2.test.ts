@@ -26,7 +26,6 @@ import {
   OrchestrationV2ShellStreamItem,
   OrchestrationV2SubscribeThreadInput,
   OrchestrationV2ThreadHistoryPage,
-  OrchestrationV2ThreadShellJson,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   withMessageSenderNote,
@@ -36,7 +35,6 @@ const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
 
 const decodeOrchestrationV2TurnItemJson = Schema.decodeUnknownSync(OrchestrationV2TurnItemJson);
 const encodeOrchestrationV2TurnItemJson = Schema.encodeSync(OrchestrationV2TurnItemJson);
-const encodeOrchestrationV2ThreadShellJson = Schema.encodeSync(OrchestrationV2ThreadShellJson);
 const decodeOrchestrationV2ProviderThreadJson = Schema.decodeUnknownSync(
   OrchestrationV2ProviderThreadJson,
 );
@@ -467,57 +465,6 @@ describe("orchestration V2 contracts", () => {
     expect(runtimeThread.pendingBackgroundTasks).toEqual([]);
     expect(runtimeThread.contextUsage).toBeNull();
     expect(runtimeThread.nativeMetadata).toBeNull();
-  });
-});
-
-describe("thread open stats", () => {
-  const shell = {
-    id: "thread-test",
-    projectId: "project-test",
-    title: "Thread",
-    providerInstanceId: "codex",
-    modelSelection: { instanceId: "codex", model: "gpt-5.4" },
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
-    activeProviderThreadId: null,
-    lineage: { rootThreadId: "thread-test", parentThreadId: null, relationshipToParent: null },
-    forkedFrom: null,
-    createdBy: "user",
-    creationSource: "mobile",
-    latestRunId: null,
-    activeRunId: null,
-    status: "idle",
-    pendingRuntimeRequest: null,
-    latestVisibleMessage: null,
-    latestUserMessageAt: null,
-    hasActionableProposedPlan: false,
-    itemCount: 0,
-    visibleItemCount: 0,
-    createdAt: "2026-10-01T00:00:00.000Z",
-    updatedAt: "2026-10-01T00:00:00.000Z",
-    archivedAt: null,
-    settledOverride: null,
-    settledAt: null,
-    deletedAt: null,
-  };
-
-  it("round-trips a harvest checkpoint through the shell JSON codec", () => {
-    const harvest = {
-      at: "2026-11-02T10:00:00.000Z",
-      position: 7,
-      itemId: "item-last",
-      runId: "run-harvest",
-      pendingRunId: "run-pending",
-    };
-    const decode = Schema.decodeUnknownSync(OrchestrationV2ThreadShellJson);
-    const decoded = decode({ ...shell, harvest });
-    expect(decoded.harvest?.at).toEqual(DateTime.makeUnsafe(harvest.at));
-
-    const wire = JSON.parse(JSON.stringify(encodeOrchestrationV2ThreadShellJson(decoded)));
-    expect(wire.harvest).toEqual(harvest);
-    expect(decode(wire)).toEqual(decoded);
   });
 });
 

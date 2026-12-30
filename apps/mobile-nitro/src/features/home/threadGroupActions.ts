@@ -11,7 +11,11 @@ import {
   type ThreadGroupHeadingAction,
   type ThreadListGroupHeading,
 } from "@t3tools/client-runtime/state/thread-list";
-import { AuthOrchestrationOperateScope, type ThreadGroup } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ThreadGroup,
+  type ThreadRole,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { msg, part, plural } from "gt-i18n";
 
@@ -40,7 +44,10 @@ function liveThread(thread: Thread): Thread {
   );
 }
 
-function canChange(threads: ReadonlyArray<Thread>): boolean {
+function canChange(
+  threads: ReadonlyArray<Thread>,
+  failureTitle: string = msg("Could not update group"),
+): boolean {
   if (
     threads.every((thread) =>
       readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope),
@@ -48,7 +55,7 @@ function canChange(threads: ReadonlyArray<Thread>): boolean {
   ) {
     return true;
   }
-  alert(m(msg("Could not update group")), m(msg("This connection cannot change threads.")));
+  alert(m(failureTitle), m(msg("This connection cannot change threads.")));
   return false;
 }
 
@@ -130,6 +137,28 @@ export async function addThreadToNewGroup(input: Thread) {
   if (thread.group?.id === group.id) return;
   impactHaptic();
   await setThreadGroups([{ thread, group }]);
+}
+
+export async function setThreadRole(input: Thread, role: ThreadRole | null) {
+  const thread = liveThread(input);
+  const failureTitle = msg("Could not set role");
+  if ((thread.role ?? null) === role || !canChange([thread], failureTitle)) return;
+  impactHaptic();
+
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.setRole,
+    { environmentId: thread.environmentId, input: { threadId: thread.id, role } },
+    { reportFailure: false },
+  );
+  if (result._tag !== "Failure") return;
+
+  const error = Cause.squash(result.cause);
+  alert(
+    m(failureTitle),
+    (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
+      m(msg("Check the connection and try again.")),
+  );
 }
 
 export function threadGroupDraft(group: ThreadGroup) {

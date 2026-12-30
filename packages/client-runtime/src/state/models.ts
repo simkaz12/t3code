@@ -8,6 +8,7 @@ import type {
   EnvironmentId,
   MessageId,
   OrchestrationProjectShell,
+  OrchestrationV2Actor,
   OrchestrationV2ProviderGoal,
   OrchestrationV2RunStatus,
   OrchestrationV2ProviderFailureClass,
@@ -19,6 +20,7 @@ import type {
   ProviderInstanceId,
   RunId,
   ThreadId,
+  ThreadRole,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, type Msg } from "gt-i18n";
@@ -250,6 +252,8 @@ export interface EnvironmentThreadShell {
   readonly activeOrderKey: string | null;
   readonly activeOrderAt?: string | null;
   readonly group?: OrchestrationV2ThreadShell["group"];
+  readonly role?: ThreadRole;
+  readonly createdBy?: OrchestrationV2Actor;
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
@@ -440,6 +444,8 @@ export function presentThreadShell(
       ? {}
       : { activeOrderAt: nullableIso(thread.activeOrderAt) }),
     ...(thread.group ? { group: thread.group } : {}),
+    ...(thread.role ? { role: thread.role } : {}),
+    createdBy: thread.createdBy,
     ...(thread.lastVisitedAt === undefined
       ? {}
       : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),

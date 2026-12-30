@@ -44,7 +44,7 @@ function stablePart(value: string): string {
 function commandId(input: {
   readonly scope: McpInvocationScope;
   readonly threadId: ThreadId;
-  readonly action: ThreadMetadataMcpAction;
+  readonly action: ThreadMetadataMcpAction | "set_role";
   readonly requestKey: string;
 }): CommandId {
   return CommandId.make(
@@ -63,7 +63,7 @@ function commandId(input: {
 function metadataCommand(input: {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
-  readonly update: ThreadMetadataMcpUpdateInput;
+  readonly update: ThreadMetadataMcpUpdateInput & { readonly action: ThreadMetadataMcpAction };
 }): Extract<OrchestrationV2Command, { readonly type: "thread.metadata.update" }> {
   switch (input.update.action) {
     case "rename":
@@ -84,7 +84,7 @@ function metadataCommand(input: {
 }
 
 function resultFromThread(input: {
-  readonly action: ThreadMetadataMcpAction;
+  readonly action: ThreadMetadataMcpAction | undefined;
   readonly commandId: CommandId;
   readonly sequence: number;
   readonly thread: Pick<
@@ -94,7 +94,7 @@ function resultFromThread(input: {
 }): ThreadMetadataMcpUpdateResult {
   return {
     threadId: input.thread.id,
-    action: input.action,
+    ...(input.action === undefined ? {} : { action: input.action }),
     commandId: input.commandId,
     sequence: input.sequence,
     title: input.thread.title,
@@ -152,29 +152,48 @@ const make = Effect.gen(function* () {
     }
     const requestKey =
       input.clientRequestId === undefined ? yield* random.uuidV4() : input.clientRequestId;
-    const updateCommandId = commandId({
-      scope,
-      threadId,
-      action: input.action,
-      requestKey,
-    });
-    const dispatched = yield* threadManagement
-      .dispatch(
-        metadataCommand({
-          commandId: updateCommandId,
-          threadId,
-          update: input,
-        }),
-      )
-      .pipe(
-        Effect.mapError((error) =>
-          failure(
-            "orchestration_error",
-            `Unable to ${input.action} for thread ${threadId}: ${errorMessage(error)}`,
+    const { action, role } = input;
+
+    const dispatchUpdate = (command: OrchestrationV2Command, operation: string) =>
+      threadManagement
+        .dispatch(command)
+        .pipe(
+          Effect.mapError((error) =>
+            failure(
+              "orchestration_error",
+              `Unable to ${operation} for thread ${threadId}: ${errorMessage(error)}`,
+            ),
           ),
-        ),
-      );
-    const metadataEvent = dispatched.storedEvents.find(
+        );
+
+    const metadataUpdate =
+      action === undefined
+        ? undefined
+        : metadataCommand({
+            commandId: commandId({ scope, threadId, action, requestKey }),
+            threadId,
+            update: { ...input, action },
+          });
+
+    const roleUpdate =
+      role === undefined
+        ? undefined
+        : ({
+            type: "thread.role.set",
+            commandId: commandId({ scope, threadId, action: "set_role", requestKey }),
+            threadId,
+            role,
+          } as const);
+
+    const metadataDispatched =
+      metadataUpdate === undefined ? undefined : yield* dispatchUpdate(metadataUpdate, action!);
+    const roleDispatched =
+      roleUpdate === undefined ? undefined : yield* dispatchUpdate(roleUpdate, "set_role");
+
+    const updateCommandId = (metadataUpdate ?? roleUpdate!).commandId;
+    const sequence = (roleDispatched ?? metadataDispatched!).sequence;
+
+    const metadataEvent = metadataDispatched?.storedEvents.find(
       (stored) => stored.event.type === "thread.metadata-updated",
     );
     // Retries may find stored events compacted away; answer from the projection.
@@ -191,9 +210,9 @@ const make = Effect.gen(function* () {
       );
     }
     return resultFromThread({
-      action: input.action,
+      action,
       commandId: updateCommandId,
-      sequence: dispatched.sequence,
+      sequence,
       thread,
     });
   });

@@ -11,7 +11,11 @@ import {
   type ThreadGroupHeadingAction,
   type ThreadListGroupHeading,
 } from "@t3tools/client-runtime/state/thread-list";
-import { AuthOrchestrationOperateScope, type ThreadGroup } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ThreadGroup,
+  type ThreadRole,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { getMessages, type M, msg, part, plural } from "gt-react-native";
 
@@ -85,6 +89,28 @@ async function setThreadGroups(changes: ReadonlyArray<GroupChange>) {
             },
           )}`,
         ),
+    (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
+      m(msg("Check the connection and try again.")),
+  );
+}
+
+export async function setThreadRole(input: Thread, role: ThreadRole | null, m: M) {
+  const thread = liveThread(input);
+  if ((thread.role ?? null) === role) return;
+  if (!readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) {
+    Dialog.alert(m(msg("Could not set role")), m(msg("This connection cannot change threads.")));
+    return;
+  }
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.setRole,
+    { environmentId: thread.environmentId, input: { threadId: thread.id, role } },
+    { reportFailure: false },
+  );
+  if (result._tag !== "Failure") return;
+  const error = Cause.squash(result.cause);
+  Dialog.alert(
+    m(msg("Could not set role")),
     (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
       m(msg("Check the connection and try again.")),
   );

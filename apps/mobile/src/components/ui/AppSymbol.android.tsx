@@ -264,6 +264,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   macmini: IconServer,
   macstudio: IconDeviceDesktop,
   magnifyingglass: IconSearch,
+  "smallcircle.filled.circle": IconCircleDot,
   mic: IconMicrophone,
   paintbrush: IconPalette,
   pencil: IconPencil,

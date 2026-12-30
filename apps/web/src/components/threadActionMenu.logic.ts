@@ -1,4 +1,13 @@
-import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
+import type {
+  ContextMenuItem,
+  KeybindingCommand,
+  ThreadGroup,
+  ThreadRole,
+} from "@t3tools/contracts";
+import {
+  type ThreadGroupAction,
+  threadRoleChoices,
+} from "@t3tools/client-runtime/state/thread-groups";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { mSource, msg } from "gt-react";
 
@@ -21,6 +30,10 @@ export type ThreadActionMenuId =
   | `snooze:${string}`
   | "unsnooze"
   | GroupMenuId
+  | "set-role"
+  | `set-role:${ThreadRole | "none"}`
+  | "thread-group"
+  | `thread-group:${string}`
   | "rename"
   | "regenerate-title"
   | "mark-unread"
@@ -105,6 +118,7 @@ export interface ThreadActionMenuState {
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
+  readonly permitted?: Partial<Record<ThreadGroupAction, boolean>> | undefined;
   readonly canFind?: boolean;
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
@@ -155,13 +169,76 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  /** The thread's role. Left out where its environment stores no roles. */
+  readonly role?: ThreadRole | null;
+  readonly group?: ThreadGroupMenuState;
 };
+
+export interface ThreadGroupMenuState {
+  readonly canEdit: boolean;
+  readonly destinations: ReadonlyArray<{ readonly label: string; readonly detail: string | null }>;
+}
+
+function buildRoleMenuItem(
+  role: ThreadRole | null,
+  resolve: MessageResolver,
+): ContextMenuItem<ThreadActionMenuId> {
+  return {
+    id: "set-role",
+    label: resolve(msg("Set role")),
+    children: threadRoleChoices.map((choice) => ({
+      id: `set-role:${choice.role ?? "none"}` as const,
+      label: resolve(choice.label),
+      checked: choice.role === role,
+    })),
+  };
+}
+
+function buildThreadGroupMenuItem(
+  group: ThreadGroupMenuState,
+  resolve: MessageResolver,
+): ContextMenuItem<ThreadActionMenuId> {
+  const newThread = {
+    id: "thread-group:new-thread" as const,
+    label: resolve(msg("New thread in group")),
+    disabled: group.destinations.length === 0,
+  };
+  return {
+    id: "thread-group",
+    label: resolve(msg({ context: "submenu of actions on a thread group" })`Group`),
+    children: [
+      group.destinations.length > 1
+        ? {
+            ...newThread,
+            children: group.destinations.map(({ label, detail }, index) => ({
+              id: `thread-group:new-thread:${index}` as const,
+              label,
+              ...(detail ? { detail } : {}),
+            })),
+          }
+        : newThread,
+      {
+        id: "thread-group:edit",
+        label: resolve(msg("Edit group")),
+        disabled: !group.canEdit,
+        separatorBefore: true,
+      },
+      {
+        id: "thread-group:dissolve",
+        label: resolve(msg("Ungroup threads")),
+        disabled: !group.canEdit,
+      },
+    ],
+  };
+}
 
 /**
  * Local navigation, read markers, and copying remain available to read-only clients. Organize and
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("thread-group")) return false;
+
   return ![
     "find",
     "organize",
@@ -342,11 +419,16 @@ function submenuOrSingle(
 /** Without the operate scope, disable what needs it. A submenu is disabled when all its entries are. */
 function lockForReadOnly(
   items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
-  canTriage: boolean,
+  access: Pick<ThreadActionMenuState, "canOperate" | "canTriage" | "permitted">,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return items.map((item) => {
-    const locked =
-      threadActionRequiresOperate(item.id) && !(canTriage && isThreadTriageAction(item.id));
+    const action = item.id.startsWith("snooze:") ? "snooze" : item.id;
+    const permitted =
+      access.permitted?.[action as ThreadGroupAction] ??
+      (access.canOperate ||
+        !threadActionRequiresOperate(item.id) ||
+        (access.canTriage === true && isThreadTriageAction(item.id)));
+    const locked = !permitted;
     if (locked) {
       return {
         ...item,
@@ -357,7 +439,7 @@ function lockForReadOnly(
       };
     }
     if (!item.children) return item;
-    const children = lockForReadOnly(item.children, canTriage);
+    const children = lockForReadOnly(item.children, access);
     return children.every((child) => child.disabled)
       ? { ...item, disabled: true, children }
       : { ...item, children };
@@ -463,6 +545,7 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const groupedItems = joinMenuGroups([
+    state.group ? [buildThreadGroupMenuItem(state.group, resolve)] : [],
     status,
     [
       {
@@ -481,6 +564,7 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
+      ...(state.role !== undefined ? [buildRoleMenuItem(state.role, resolve)] : []),
       ...submenuOrSingle(
         {
           id: "organize",
@@ -530,7 +614,7 @@ export function buildSidebarThreadMenuItems(
     ],
   ]);
   const items = withShortcutDetails(groupedItems, state.shortcutLabel);
-  return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
+  return state.canOperate && !state.permitted ? items : lockForReadOnly(items, state);
 }
 
 export function buildThreadActionMenuItems(
@@ -708,5 +792,5 @@ export function buildThreadActionMenuItems(
     },
   ];
   const items = withShortcutDetails(menuItems, state.shortcutLabel);
-  return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
+  return state.canOperate && !state.permitted ? items : lockForReadOnly(items, state);
 }

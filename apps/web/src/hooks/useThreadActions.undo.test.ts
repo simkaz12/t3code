@@ -1,3 +1,4 @@
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -82,11 +83,16 @@ const threadShell = vi.hoisted(() => ({
 }));
 // Archived rows have no loaded shell, so deleting one takes the unresolved path.
 const shellLoaded = vi.hoisted(() => ({ current: true }));
+const groupShells = vi.hoisted(() => ({ current: [] as Array<Record<string, unknown>> }));
 const waitForThreadShell = vi.hoisted(() => vi.fn(async (_ref: unknown) => true));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   readEnvironmentServerConfigLoaded: () => true,
-  readThreadShell: () => (shellLoaded.current ? threadShell : null),
+  readThreadShell: (ref: { threadId: string }) =>
+    groupShells.current.find((shell) => shell.id === ref.threadId) ??
+    (shellLoaded.current ? threadShell : null),
+  readThreadShells: () => groupShells.current,
+  readNavigationThreadShells: () => groupShells.current,
   waitForThreadShell,
 }));
 vi.mock("../state/use-atom-command", () => ({
@@ -142,6 +148,7 @@ beforeEach(() => {
   threadShell.unsettledAt = null;
   threadShell.snoozedUntil = null;
   shellLoaded.current = true;
+  groupShells.current = [];
 });
 afterEach(() => {
   vi.runAllTimers();
@@ -336,5 +343,43 @@ describe("Undo of a snooze that replaced an earlier wake time", () => {
       input: { threadId: target.threadId, reason: "user" },
     });
     expect(add).not.toHaveBeenCalled();
+  });
+});
+
+describe("settling a group main without a sidebar", () => {
+  const groupMember = (id: string, createdBy: "user" | "agent") => ({
+    ...threadShell,
+    id,
+    createdBy,
+    group: { id: "crew", name: "Crew" },
+    archivedAt: null,
+    settledOverride: null as string | null,
+  });
+  const sentTo = (command: typeof commands.settle) =>
+    command.mock.calls.map(([call]) => (call as { input: { threadId: string } }).input.threadId);
+
+  it.each(["settle", "unsettle"] as const)("%s covers every member", async (action) => {
+    groupShells.current = [groupMember("thread", "user"), groupMember("helper", "agent")].map(
+      (shell) => ({ ...shell, settledOverride: action === "settle" ? null : "settled" }),
+    );
+    const actions = useThreadActions();
+
+    await (action === "settle" ? actions.settleThread(target) : actions.unsettleThread(target));
+
+    expect(sentTo(commands[action])).toEqual(["thread", "helper"]);
+  });
+
+  it("snoozes nothing and names the thread that blocks it", async () => {
+    groupShells.current = [
+      groupMember("thread", "user"),
+      { ...groupMember("helper", "agent"), title: "Helper", hasPendingApprovals: true },
+    ];
+
+    const result = await useThreadActions().snoozeThread(target, "2999-01-01T00:00:00.000Z");
+
+    expect(commands.snooze).not.toHaveBeenCalled();
+    expect(result._tag === "Failure" && squashAtomCommandFailure(result)).toMatchObject({
+      title: "Helper",
+    });
   });
 });

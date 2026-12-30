@@ -12,7 +12,13 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import {
+  sortActiveThreadsByOrderKey,
+  sortPinnedThreadsByOrderKey,
+  pinOrderKeyBetween,
+  sortSettledThreads,
+} from "@t3tools/client-runtime/state/thread-sort";
+import { adjacentGroupMembers } from "@t3tools/client-runtime/state/thread-groups";
 import * as shelfHooks from "../state/olderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -27,6 +33,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import { toastManager } from "./ui/toast";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -38,22 +45,34 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { readLocalApi } from "../localApi";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
   readEnvironmentServerConfigLoaded,
+  readEnvironmentSupportsThreadRoles,
   readThreadShell,
+  readNavigationThreadShells,
+  readThreadShells,
   useProjects,
   useQuietThreadShells,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
+import {
+  readEnvironmentScope,
+  readEnvironmentScopeDenied,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../state/session";
 import { projectFaviconUrlAtom } from "../state/assets";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
+import { useThreadUndoNotice } from "../hooks/showThreadUndoNotice";
+import { threadEnvironment } from "../state/threads";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
@@ -1204,7 +1223,7 @@ describe("sidebar thread card layout", () => {
     {
       // Under Fit, only the long title takes a second line; the hint stays at one line.
       name: "title wrapping onto two lines",
-      layout: { middle: ["title:wrap"] },
+      layout: { middle: ["title:wrap"], bottom: ["environment:wide"] },
       heights: [82, 102, 82, 82, 82],
       reserved: [82, 82, 82, 82, 82],
     },
@@ -1231,7 +1250,15 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "projectName", "spacer"],
         middle: ["title"],
-        bottom: ["branch", "spacer", "terminals", "pullRequest", "issues", "agents"],
+        bottom: [
+          "branch",
+          "spacer",
+          "terminals",
+          "pullRequest",
+          "issues",
+          "agents",
+          "environment:wide",
+        ],
         hidden: ["time"],
       },
       heights: [82, 82, 82, 82, 82],
@@ -1692,6 +1719,892 @@ describe("sidebar thread group rows", () => {
     await expect.poll(groupedRow).not.toBeNull();
 
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
+  });
+
+  const groupProject = project("active");
+  const group = { id: "crew", name: "Crew" };
+  const member = (id: string, createdBy: "user" | "agent") =>
+    makeThreadFixture({
+      environmentId: groupProject.environmentId,
+      projectId: groupProject.id,
+      id: ThreadId.make(id),
+      title: id,
+      group,
+      createdBy,
+    });
+
+  async function renderGroup(
+    stack: DisposableStack,
+    threads: EnvironmentThreadShell[],
+    environmentIds: EnvironmentId[] = [groupProject.environmentId],
+  ) {
+    const key = "t3code:sidebar:collapsed-groups";
+    const previous = window.localStorage.getItem(key);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(key)
+        : window.localStorage.setItem(key, previous),
+    );
+    window.localStorage.removeItem(key);
+    vi.mocked(useProjects).mockReturnValue([groupProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set(environmentIds));
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    const screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    stack.defer(() => void screen[Symbol.asyncDispose]());
+    return screen;
+  }
+
+  it.each([
+    { name: "with a main has no heading row", second: "agent", headings: 0 },
+    { name: "without a main keeps its heading row", second: "user", headings: 1 },
+  ] as const)("a group $name", async ({ second, headings }) => {
+    using stack = new DisposableStack();
+    const screen = await renderGroup(stack, [member("lead", "user"), member("helper", second)]);
+
+    await expect.element(screen.getByText("helper").first()).toBeVisible();
+    expect(screen.container.querySelectorAll('[data-sidebar-row^="group:"]')).toHaveLength(
+      headings,
+    );
+    expect(screen.container.querySelectorAll("[data-sidebar-toggle]")).toHaveLength(1 - headings);
+    expect(screen.container.querySelectorAll('[role="img"][aria-label="main"]')).toHaveLength(
+      1 - headings,
+    );
+  });
+
+  it.each([
+    { name: "offers Set role with the capability", roles: true },
+    { name: "leaves Set role out without it", roles: false },
+  ])("main's menu carries the group's actions and $name", async ({ roles }) => {
+    using stack = new DisposableStack();
+    const show = vi.fn().mockResolvedValue(null);
+    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as never);
+    vi.mocked(readEnvironmentSupportsThreadRoles).mockReturnValue(roles);
+    stack.defer(() => vi.mocked(readLocalApi).mockRestore());
+    stack.defer(() => vi.mocked(readEnvironmentSupportsThreadRoles).mockRestore());
+    const screen = await renderGroup(stack, [member("lead", "user"), member("helper", "agent")]);
+    const menuIds = async (title: string) => {
+      show.mockClear();
+      await userEvent.click(screen.getByText(title).first(), { button: "right" });
+      await expect.poll(() => show.mock.calls.length).toBe(1);
+      return (show.mock.calls[0]![0] as ReadonlyArray<{ id: string }>).map((item) => item.id);
+    };
+
+    const mainIds = await menuIds("lead");
+    expect(mainIds).toContain("thread-group");
+    expect(mainIds.includes("set-role")).toBe(roles);
+    expect(await menuIds("helper")).not.toContain("thread-group");
+  });
+
+  it("keeps the heading row when an excluded environment hides a second main", async () => {
+    using stack = new DisposableStack();
+    const ui = useUiStateStore.getState();
+    stack.defer(() => useUiStateStore.setState(ui, true));
+    const excluded = EnvironmentId.make("remote");
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: [],
+      sidebarExcludedEnvironmentIds: [excluded],
+    });
+    const screen = await renderGroup(stack, [
+      member("lead", "user"),
+      member("helper", "agent"),
+      { ...member("elsewhere", "user"), environmentId: excluded },
+    ]);
+
+    await expect.element(screen.getByText("helper").first()).toBeVisible();
+    await expect.element(screen.getByText("elsewhere")).not.toBeInTheDocument();
+    expect(screen.container.querySelectorAll('[data-sidebar-row^="group:"]')).toHaveLength(1);
+    expect(screen.container.querySelectorAll("[data-sidebar-toggle]")).toHaveLength(0);
+  });
+
+  async function renderSettleGroup(
+    stack: DisposableStack,
+    threads: EnvironmentThreadShell[],
+    offline: readonly EnvironmentId[] = [],
+  ) {
+    const settle = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const unsettle = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const sent = {
+      snooze: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+      unsnooze: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+      pin: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+      unpin: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+      reorderPin: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+      reorderActive: vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
+    };
+    const other = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const mocks = new Map<unknown, typeof other>([
+      [threadEnvironment.settle, settle],
+      [threadEnvironment.unsettle, unsettle],
+      [threadEnvironment.snooze, sent.snooze],
+      [threadEnvironment.unsnooze, sent.unsnooze],
+      [threadEnvironment.pin, sent.pin],
+      [threadEnvironment.unpin, sent.unpin],
+      [threadEnvironment.reorderPin, sent.reorderPin],
+      [threadEnvironment.reorderActive, sent.reorderActive],
+    ]);
+    vi.mocked(useOrchestrationCommand).mockImplementation(
+      ((command: unknown) => mocks.get(command) ?? other) as never,
+    );
+    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
+    vi.mocked(readNavigationThreadShells).mockReturnValue(threads);
+    vi.mocked(readThreadShells).mockReturnValue(threads);
+    vi.mocked(readThreadShell).mockImplementation(
+      (ref) => threads.find((thread) => thread.id === ref.threadId) ?? null,
+    );
+    stack.defer(() => {
+      for (const thread of threads) {
+        ThreadUndo.invalidate(
+          "settle",
+          scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+        );
+      }
+      vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
+      vi.mocked(readNavigationThreadShells).mockReset();
+      vi.mocked(readThreadShells).mockReset();
+      vi.mocked(readThreadShell).mockReset();
+    });
+    const environmentIds = [...new Set(threads.map((thread) => thread.environmentId))];
+    const connected = environmentIds.filter((id) => !offline.includes(id));
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue(connected);
+    vi.mocked(useEnvironmentsWithScope).mockImplementation(
+      (environments) =>
+        new Set(
+          environments
+            .map(({ environmentId }) => environmentId)
+            .filter((id) => readEnvironmentScope(id, "orchestration:operate")),
+        ),
+    );
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(useEnvironmentScope).mockRestore());
+    stack.defer(() => vi.mocked(useConnectedEnvironmentIds).mockRestore());
+    stack.defer(() => vi.mocked(useEnvironmentsWithScope).mockRestore());
+    const screen = await renderGroup(stack, threads, environmentIds);
+    const click = async (title: string, name: string) => {
+      const row = screen.container.querySelector<HTMLElement>(`[data-thread-item$=":${title}"]`)!;
+      await userEvent.hover(row);
+      await userEvent.click(page.elementLocator(row).getByRole("button", { name, exact: true }));
+    };
+    const ids = (command: typeof settle) =>
+      command.mock.calls.map(([call]) => (call as { input: { threadId: string } }).input.threadId);
+    const show = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(true);
+    vi.mocked(readLocalApi).mockReturnValue({
+      contextMenu: { show },
+      dialogs: { confirm },
+    } as never);
+    stack.defer(() => vi.mocked(readLocalApi).mockRestore());
+    stack.defer(() => vi.mocked(readEnvironmentScope).mockReset());
+    const choose = async (title: string, action: string) => {
+      show.mockResolvedValueOnce(action);
+      await userEvent.click(screen.getByText(title).first(), { button: "right" });
+    };
+    return {
+      screen,
+      click,
+      choose,
+      sent: (action: keyof typeof sent) => () => ids(sent[action]).toSorted(),
+      settled: () => ids(settle),
+      reopened: () => ids(unsettle),
+      inputs: (action: keyof typeof sent) =>
+        sent[action].mock.calls.map(
+          ([call]) => (call as { input: { threadId: string; orderKey?: string } }).input,
+        ),
+    };
+  }
+
+  const settledMember = (id: string) => ({
+    ...member(id, "agent"),
+    settledOverride: "settled" as const,
+    settledAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  it("settling main settles every member, and undo leaves an earlier settled one", async () => {
+    using stack = new DisposableStack();
+    const { click, settled, reopened } = await renderSettleGroup(stack, [
+      member("lead", "user"),
+      member("helper", "agent"),
+      member("second", "agent"),
+      settledMember("earlier"),
+    ]);
+
+    await click("lead", "Settle thread");
+    await expect.poll(settled).toEqual(["lead", "helper", "second"]);
+
+    await expect.poll(() => useThreadUndoNotice.getState().notice).not.toBeNull();
+    await act(() => useThreadUndoNotice.getState().notice!.undo());
+    await expect.poll(() => reopened().toSorted()).toEqual(["helper", "lead", "second"]);
+  });
+
+  it("settling another member settles only it", async () => {
+    using stack = new DisposableStack();
+    const { click, settled } = await renderSettleGroup(stack, [
+      member("lead", "user"),
+      member("helper", "agent"),
+      member("second", "agent"),
+    ]);
+
+    await click("helper", "Settle thread");
+
+    await expect.poll(settled).toEqual(["helper"]);
+  });
+
+  it("reopening main reopens every member", async () => {
+    using stack = new DisposableStack();
+    const settledMain = {
+      ...member("lead", "user"),
+      settledOverride: "settled" as const,
+      settledAt: "2026-01-01T00:00:00.000Z",
+    };
+    const { click, reopened } = await renderSettleGroup(stack, [
+      settledMain,
+      settledMember("helper"),
+      settledMember("second"),
+    ]);
+
+    await click("lead", "Un-settle thread");
+
+    await expect.poll(() => reopened().toSorted()).toEqual(["helper", "lead", "second"]);
+  });
+
+  const snoozedUntil = "2999-01-01T00:00:00.000Z";
+  it.each([
+    { action: "snooze", choice: "snooze:indefinite", state: {} },
+    {
+      action: "unsnooze",
+      choice: "unsnooze",
+      state: { snoozedUntil, snoozedAt: "2026-01-01T00:00:00.000Z" },
+    },
+    { action: "pin", choice: "pin", state: {} },
+    { action: "unpin", choice: "unpin", state: { pinnedAt: "2026-01-01T00:00:00.000Z" } },
+  ] as const)(
+    "$action on main covers every member, on another member only itself",
+    async ({ action, choice, state }) => {
+      using stack = new DisposableStack();
+      const threads = [
+        member("lead", "user"),
+        member("helper", "agent"),
+        member("second", "agent"),
+      ].map((thread) => ({ ...thread, ...state }));
+      const { choose, sent } = await renderSettleGroup(stack, threads);
+      if (action === "unsnooze") {
+        await userEvent.click(page.getByRole("button", { name: /Snoozed/ }).first());
+        await userEvent.click(page.getByRole("button", { name: "Expand group" }));
+      }
+
+      await choose("helper", choice);
+      await expect.poll(sent(action)).toEqual(["helper"]);
+
+      await choose("lead", choice);
+      await expect.poll(sent(action)).toEqual(["helper", "helper", "lead", "second"]);
+    },
+  );
+
+  async function dragRow(
+    screen: Awaited<ReturnType<typeof renderGroup>>,
+    title: string,
+    selector: string,
+    beforeDrop?: () => void,
+  ) {
+    await expect.element(screen.getByText(title).first()).toBeVisible();
+    const row = screen.container.querySelector<HTMLElement>(`[data-thread-item$=":${title}"]`)!;
+    const start = row.getBoundingClientRect();
+    const x = start.x + 40;
+    let y = start.y + start.height / 2;
+    const pointer = (target: EventTarget, type: string, buttons: number) =>
+      act(() => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            isPrimary: true,
+            pointerId: 1,
+            button: 0,
+            buttons,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      });
+    const moveTo = async (targetY: () => number) => {
+      for (let step = 0; step < 8; step += 1) {
+        y += (targetY() - y) / (8 - step);
+        await pointer(document, "pointermove", 1);
+      }
+    };
+    await pointer(document.elementFromPoint(x, y) ?? row, "pointerdown", 1);
+    y -= 12;
+    await pointer(document, "pointermove", 1);
+    await moveTo(() => {
+      const rect = screen.container.querySelector(selector)!.getBoundingClientRect();
+      return rect.y + rect.height / 2;
+    });
+    beforeDrop?.();
+    await pointer(document, "pointerup", 0);
+  }
+
+  const dragMain = (screen: Awaited<ReturnType<typeof renderGroup>>, testId: string) =>
+    dragRow(screen, "lead", `[data-testid="${testId}"]`);
+
+  const crew = () => [
+    member("lead", "user"),
+    member("helper", "agent"),
+    member("second", "agent"),
+    { ...member("loose", "user"), group: null },
+  ];
+
+  it("pins every member when main is dropped on Pinned", async () => {
+    using stack = new DisposableStack();
+    const { screen, sent, settled } = await renderSettleGroup(stack, crew());
+
+    await dragMain(screen, "sidebar-pinned-header");
+
+    await expect.poll(sent("pin")).toEqual(["helper", "lead", "second"]);
+    expect(settled()).toEqual([]);
+  });
+
+  it("settles every member when main is dropped on Settled", async () => {
+    using stack = new DisposableStack();
+    const { screen, sent, settled } = await renderSettleGroup(stack, crew());
+
+    await dragMain(screen, "sidebar-settled-header");
+
+    await expect.poll(() => settled().toSorted()).toEqual(["helper", "lead", "second"]);
+    expect(sent("pin")()).toEqual([]);
+  });
+
+  it("refuses the whole drop of main when a member's machine denies it", async () => {
+    using stack = new DisposableStack();
+    const denied = EnvironmentId.make("denied");
+    const threads = crew().map((thread) =>
+      thread.id === "second" ? { ...thread, environmentId: denied } : thread,
+    );
+    const { screen, sent, settled } = await renderSettleGroup(stack, threads);
+    vi.mocked(readEnvironmentScope).mockImplementation((id) => id !== denied);
+    vi.mocked(readEnvironmentScopeDenied).mockImplementation((id) => id === denied);
+    stack.defer(() => vi.mocked(readEnvironmentScopeDenied).mockReset());
+    const order = () =>
+      [...screen.container.querySelectorAll<HTMLElement>("li[data-thread-item]")].map(
+        (row) => row.dataset.threadItem,
+      );
+    const before = order();
+
+    await dragMain(screen, "sidebar-pinned-header");
+    await dragMain(screen, "sidebar-settled-header");
+
+    expect(sent("pin")()).toEqual([]);
+    expect(settled()).toEqual([]);
+    await expect.poll(order).toEqual(before);
+  });
+
+  const elsewhere = EnvironmentId.make("elsewhere");
+  const rowSelector = (title: string) => `[data-thread-item$=":${title}"]`;
+  const pinned = (id: string, pinOrderKey: string | null) => ({
+    ...member(id, "user"),
+    group: null,
+    pinnedAt: "2026-01-01T00:00:00.000Z",
+    pinOrderKey,
+  });
+  const duo = () => ({ id: "duo", name: "Duo" });
+  const beside = () => [
+    ...crew().filter((thread) => thread.id !== "loose"),
+    pinned("p", "f"),
+    { ...member("duo-main", "user"), group: duo() },
+    { ...member("duo-helper", "agent"), group: duo(), ...pinnedState("m") },
+    pinned("q", "t"),
+  ];
+  const pinnedState = (pinOrderKey: string) => ({
+    pinnedAt: "2026-01-01T00:00:00.000Z",
+    pinOrderKey,
+  });
+
+  function useAppStyles(stack: DisposableStack) {
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+  }
+
+  function excludeElsewhere(stack: DisposableStack) {
+    const ui = useUiStateStore.getState();
+    stack.defer(() => useUiStateStore.setState(ui, true));
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: [],
+      sidebarExcludedEnvironmentIds: [elsewhere],
+    });
+  }
+
+  function pinnedOrderAfter(
+    threads: EnvironmentThreadShell[],
+    inputs: Awaited<ReturnType<typeof renderSettleGroup>>["inputs"],
+  ) {
+    const writes = new Map(
+      [...inputs("pin"), ...inputs("reorderPin")].map((input) => [input.threadId, input.orderKey]),
+    );
+    const applied = threads.map((thread) =>
+      writes.has(thread.id)
+        ? {
+            ...thread,
+            pinnedAt: thread.pinnedAt ?? "2026-01-02T00:00:00.000Z",
+            pinOrderKey: writes.get(thread.id) ?? pinOrderKeyBetween(null, "f"),
+          }
+        : thread,
+    );
+    const sorted = sortPinnedThreadsByOrderKey(applied.filter((thread) => thread.pinnedAt != null));
+    return adjacentGroupMembers(sorted, false, () => null)
+      .map((thread) => (thread.group?.id === "duo" ? "duo" : thread.id))
+      .filter((id, index, ids) => id !== ids[index - 1]);
+  }
+
+  it("lands main between two pins with a member the list leaves out", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    excludeElsewhere(stack);
+    const threads = [
+      ...crew().filter((thread) => thread.id !== "loose"),
+      { ...member("hidden", "agent"), environmentId: elsewhere },
+      pinned("p", "f"),
+      pinned("q", "t"),
+    ];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("q"));
+
+    await expect.poll(() => inputs("pin")).toHaveLength(4);
+    expect(pinnedOrderAfter(threads, inputs)).toEqual([
+      "p",
+      "lead",
+      "helper",
+      "second",
+      "hidden",
+      "q",
+    ]);
+  });
+
+  it("reopens a group where main is dropped, with its unlisted oldest member", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    excludeElsewhere(stack);
+    const settledState = {
+      settledOverride: "settled" as const,
+      settledAt: "2026-01-01T00:00:00.000Z",
+    };
+    const placed = (id: string, groupId: string, activeOrderKey: string) => ({
+      ...member(id, id.endsWith("main") ? "user" : "agent"),
+      group: { id: groupId, name: groupId },
+      activeOrderKey,
+      activeOrderAt: "2999-01-01T00:00:00.000Z",
+    });
+    const threads = [
+      placed("a-main", "alpha", "f"),
+      placed("a-helper", "alpha", "g"),
+      placed("b-main", "beta", "t"),
+      placed("b-helper", "beta", "u"),
+      { ...member("lead", "user"), ...settledState },
+      settledMember("helper"),
+      {
+        ...settledMember("oldest"),
+        createdAt: "2020-01-01T00:00:00.000Z",
+        environmentId: elsewhere,
+      },
+    ];
+    const settledKey = "t3code:sidebar:settled-expanded";
+    const previous = window.localStorage.getItem(settledKey);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(settledKey)
+        : window.localStorage.setItem(settledKey, previous),
+    );
+    window.localStorage.setItem(settledKey, "true");
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("b-main"));
+
+    await expect.poll(() => inputs("reorderActive")).toHaveLength(3);
+    const writes = new Map(
+      inputs("reorderActive").map((input) => [input.threadId, input.orderKey!]),
+    );
+    const applied = threads.map((thread) => ({
+      ...thread,
+      settledOverride: null,
+      activeOrderKey: writes.get(thread.id) ?? thread.activeOrderKey,
+      activeOrderAt: "2999-01-01T00:00:00.000Z",
+    }));
+    const sorted = sortActiveThreadsByOrderKey(applied);
+    expect(adjacentGroupMembers(sorted, true, () => null).map((thread) => thread.id)).toEqual([
+      "a-main",
+      "a-helper",
+      "lead",
+      "helper",
+      "oldest",
+      "b-main",
+      "b-helper",
+    ]);
+  });
+
+  function expandSettled(stack: DisposableStack) {
+    const key = "t3code:sidebar:settled-expanded";
+    const previous = window.localStorage.getItem(key);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(key)
+        : window.localStorage.setItem(key, previous),
+    );
+    window.localStorage.setItem(key, "true");
+  }
+
+  const activePlaced = (id: string, groupId: string, activeOrderKey: string) => ({
+    ...member(id, id.endsWith("main") ? "user" : "agent"),
+    group: { id: groupId, name: groupId },
+    activeOrderKey,
+    activeOrderAt: "2999-01-01T00:00:00.000Z",
+  });
+
+  const settledCrew = (helperState: Partial<EnvironmentThreadShell>) => [
+    {
+      ...member("lead", "user"),
+      settledOverride: "settled" as const,
+      settledAt: "2026-01-01T00:00:00.000Z",
+    },
+    { ...member("helper", "agent"), ...helperState },
+    settledMember("second"),
+    pinned("p", "f"),
+    pinned("q", "t"),
+    activePlaced("a-main", "alpha", "f"),
+    activePlaced("a-helper", "alpha", "g"),
+    activePlaced("b-main", "beta", "t"),
+    activePlaced("b-helper", "beta", "u"),
+  ];
+
+  it("reopens a group where main is dropped, with its member already in Active", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    expandSettled(stack);
+    const threads = settledCrew({ activeOrderKey: "c", activeOrderAt: "2999-01-01T00:00:00.000Z" });
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("b-main"));
+
+    await expect.poll(() => inputs("reorderActive")).toHaveLength(3);
+    const writes = new Map(
+      inputs("reorderActive").map((input) => [input.threadId, input.orderKey!]),
+    );
+    const applied = threads
+      .filter((thread) => thread.pinnedAt == null)
+      .map((thread) => ({
+        ...thread,
+        settledOverride: null,
+        activeOrderKey: writes.get(thread.id) ?? thread.activeOrderKey,
+        activeOrderAt: "2999-01-01T00:00:00.000Z",
+      }));
+    const sorted = sortActiveThreadsByOrderKey(applied);
+    expect(adjacentGroupMembers(sorted, true, () => null).map((thread) => thread.id)).toEqual([
+      "a-main",
+      "a-helper",
+      "lead",
+      "second",
+      "helper",
+      "b-main",
+      "b-helper",
+    ]);
+  });
+
+  it("pins a settled group where main is dropped, moving its pinned member", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    expandSettled(stack);
+    const threads = settledCrew(pinnedState("c"));
+    const { screen, inputs, sent } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("q"));
+
+    await expect.poll(sent("pin")).toEqual(["lead", "second"]);
+    await expect.poll(sent("reorderPin")).toEqual(["helper"]);
+    expect(
+      pinnedOrderAfter(threads, inputs)
+        .map((id) => (["lead", "helper", "second"].includes(id) ? "crew" : id))
+        .filter((id, index, ids) => id !== ids[index - 1]),
+    ).toEqual(["p", "crew", "q"]);
+  });
+
+  it("does not offer Active to a settled group while a member is pinned", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    expandSettled(stack);
+    const threads = settledCrew(pinnedState("c"));
+    const { screen, sent, reopened } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("b-main"));
+
+    expect(reopened()).toEqual([]);
+    expect(sent("reorderActive")()).toEqual([]);
+    expect(sent("pin")()).toEqual([]);
+  });
+
+  it.each([
+    { state: "denied", over: "q", resident: pinnedState("c"), toasts: 1 },
+    { state: "denied", over: "b-main", resident: { activeOrderKey: "c" }, toasts: 1 },
+    { state: "offline", over: "q", resident: pinnedState("c"), toasts: 0 },
+    { state: "offline", over: "b-main", resident: { activeOrderKey: "c" }, toasts: 0 },
+  ])("sends nothing over $over when a member already there is $state", async (drop) => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    expandSettled(stack);
+    const environmentId = EnvironmentId.make(drop.state);
+    const threads = settledCrew({ ...drop.resident, environmentId });
+    const { screen, sent, reopened } = await renderSettleGroup(
+      stack,
+      threads,
+      drop.state === "offline" ? [environmentId] : [],
+    );
+    if (drop.state === "denied") {
+      vi.mocked(readEnvironmentScope).mockImplementation((id) => id !== environmentId);
+      vi.mocked(readEnvironmentScopeDenied).mockImplementation((id) => id === environmentId);
+      stack.defer(() => vi.mocked(readEnvironmentScopeDenied).mockReset());
+    }
+    const toast = vi.spyOn(toastManager, "add");
+    stack.defer(() => toast.mockRestore());
+
+    await dragRow(screen, "lead", rowSelector(drop.over));
+
+    expect(sent("pin")()).toEqual([]);
+    expect(sent("reorderPin")()).toEqual([]);
+    expect(sent("reorderActive")()).toEqual([]);
+    expect(reopened()).toEqual([]);
+    expect(toast).toHaveBeenCalledTimes(drop.toasts);
+  });
+
+  it("pins only the members it has keys for when one joins during the drag", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const threads = [
+      ...crew().filter((thread) => thread.id !== "loose"),
+      pinned("p", "f"),
+      pinned("q", "t"),
+    ];
+    const { screen, sent, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector("q"), () => threads.push(member("third", "agent")));
+
+    await expect.poll(sent("pin")).toEqual(["helper", "lead", "second"]);
+    expect(
+      pinnedOrderAfter(threads, inputs)
+        .map((id) => (["lead", "helper", "second"].includes(id) ? "crew" : id))
+        .filter((id, index, ids) => id !== ids[index - 1]),
+    ).toEqual(["p", "crew", "q"]);
+  });
+
+  it("places a helper dragged into the next group by its own group's place", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const threads = [
+      { ...member("lead", "user"), ...pinnedState("x") },
+      { ...member("helper", "agent"), ...pinnedState("b") },
+      { ...member("second", "agent"), ...pinnedState("c") },
+      { ...member("duo-main", "user"), group: duo(), ...pinnedState("h") },
+      { ...member("duo-helper", "agent"), group: duo(), ...pinnedState("m") },
+    ];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "second", rowSelector("duo-main"));
+
+    await expect.poll(() => inputs("reorderPin")).toHaveLength(1);
+    const [write] = inputs("reorderPin");
+    expect(write!.threadId).toBe("second");
+    expect([write!.orderKey! > "b", write!.orderKey! < "m"]).toEqual([true, true]);
+  });
+
+  it.each([
+    { side: "above", over: "duo-main", order: ["p", "crew", "duo", "q"] },
+    { side: "below", over: "q", order: ["p", "duo", "crew", "q"] },
+  ])("lands main $side a group only a helper pins", async ({ over, order }) => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const threads = beside();
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "lead", rowSelector(over));
+
+    await expect.poll(() => inputs("pin")).toHaveLength(3);
+    const crewIds = new Set(["lead", "helper", "second"]);
+    expect(
+      pinnedOrderAfter(threads, inputs)
+        .map((id) => (crewIds.has(id) ? "crew" : id))
+        .filter((id, index, ids) => id !== ids[index - 1]),
+    ).toEqual(order);
+  });
+
+  it.each([
+    { side: "above", row: "above", over: "p", order: ["p", "above", "duo", "q"] },
+    { side: "below", row: "loose", over: "q", order: ["p", "duo", "loose", "q"] },
+  ])("lands a plain row $side a group only a helper pins", async ({ side, row, over, order }) => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const others = beside().filter((thread) => thread.group?.id !== "crew");
+    const threads =
+      side === "above"
+        ? [pinned("above", "b"), ...others]
+        : [...others, { ...member("loose", "user"), group: null }];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, row, rowSelector(over));
+
+    await expect.poll(() => [...inputs("pin"), ...inputs("reorderPin")]).toHaveLength(1);
+    expect(pinnedOrderAfter(threads, inputs)).toEqual(order);
+  });
+
+  it.each([
+    {
+      side: "above",
+      row: "q",
+      over: '[data-testid="sidebar-pinned-header"]',
+      others: [pinned("q", "t")],
+      order: ["q", "crew"],
+    },
+    {
+      side: "below",
+      row: "p",
+      over: rowSelector("helper"),
+      others: [pinned("p", "f"), pinned("q", "t")],
+      order: ["crew", "p", "q"],
+    },
+  ])("lands a plain row $side a group whose main has a later pin", async (drop) => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const threads = [
+      { ...member("lead", "user"), ...pinnedState("x") },
+      { ...member("helper", "agent"), ...pinnedState("h") },
+      ...drop.others,
+    ];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, drop.row, drop.over);
+
+    await expect.poll(() => inputs("reorderPin")).toHaveLength(1);
+    expect(
+      pinnedOrderAfter(threads, inputs)
+        .map((id) => (id === "lead" || id === "helper" ? "crew" : id))
+        .filter((id, index, ids) => id !== ids[index - 1]),
+    ).toEqual(drop.order);
+  });
+
+  it.each([
+    { side: "above", row: "c-main", over: "a-main", order: ["b", "c", "a"] },
+    { side: "below", row: "b-main", over: "a-main", order: ["a", "b", "c"] },
+  ])("lands a group $side an Active group whose main has a later key", async (drop) => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const placed = (id: string, activeOrderKey: string) => ({
+      ...member(id, id.endsWith("main") ? "user" : "agent"),
+      group: { id: id[0]!, name: id[0]! },
+      activeOrderKey,
+      activeOrderAt: "2999-01-01T00:00:00.000Z",
+    });
+    const threads = [
+      placed("a-main", "x"),
+      placed("a-helper", "h"),
+      placed("b-main", "c"),
+      placed("b-helper", "d"),
+      placed("c-main", "t"),
+      placed("c-helper", "u"),
+    ];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, drop.row, rowSelector(drop.over));
+
+    await expect.poll(() => inputs("reorderActive")).toHaveLength(2);
+    const writes = new Map(
+      inputs("reorderActive").map((input) => [input.threadId, input.orderKey!]),
+    );
+    const applied = threads.map((thread) => ({
+      ...thread,
+      activeOrderKey: writes.get(thread.id) ?? thread.activeOrderKey,
+    }));
+    const sorted = sortActiveThreadsByOrderKey(applied);
+    expect(
+      adjacentGroupMembers(sorted, true, () => null)
+        .map((thread) => thread.group!.id)
+        .filter((id, index, ids) => id !== ids[index - 1]),
+    ).toEqual(drop.order);
+  });
+
+  it("moves a pinned row below a group only a helper pins", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const threads = beside().filter((thread) => thread.group?.id !== "crew");
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "p", rowSelector("duo-helper"));
+
+    await expect.poll(() => inputs("reorderPin")).toHaveLength(1);
+    expect(pinnedOrderAfter(threads, inputs)).toEqual(["duo", "p", "q"]);
+  });
+
+  it("moves a helper below another in a group whose main is not pinned", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    const helper = (id: string, pinOrderKey: string) => ({
+      ...member(id, "agent"),
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+      pinOrderKey,
+    });
+    const threads = [member("lead", "user"), helper("helper", "h"), helper("second", "p")];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "helper", rowSelector("second"));
+
+    await expect.poll(() => inputs("reorderPin")).toHaveLength(2);
+    expect(pinnedOrderAfter(threads, inputs)).toEqual(["second", "helper"]);
+  });
+
+  it("does not offer main's drop while a member's machine is offline", async () => {
+    using stack = new DisposableStack();
+    const threads = crew().map((thread) =>
+      thread.id === "second" ? { ...thread, environmentId: elsewhere } : thread,
+    );
+    const { screen, sent } = await renderSettleGroup(stack, threads, [elsewhere]);
+    const order = () =>
+      [...screen.container.querySelectorAll<HTMLElement>("li[data-thread-item]")].map(
+        (row) => row.dataset.threadItem,
+      );
+    const before = order();
+
+    await dragMain(screen, "sidebar-pinned-header");
+
+    expect(sent("pin")()).toEqual([]);
+    expect(sent("reorderPin")()).toEqual([]);
+    await expect.poll(order).toEqual(before);
+  });
+
+  it("closes from main's chevron without opening it, then counts and sums the others", async () => {
+    using stack = new DisposableStack();
+    const screen = await renderGroup(stack, [
+      member("lead", "user"),
+      { ...member("helper", "agent"), hasPendingUserInput: true },
+      member("second", "agent"),
+    ]);
+    const path = screen.router!.state.location.pathname;
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse group" }));
+
+    await expect.element(screen.getByRole("button", { name: "Expand group" })).toBeVisible();
+    await expect.element(screen.getByText("helper")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("img", { name: "Other threads in group: 2" }))
+      .toHaveTextContent("2");
+    await expect.element(screen.getByRole("img", { name: "Input" })).toBeInTheDocument();
+    expect(screen.router!.state.location.pathname).toBe(path);
+
+    const main = screen.container.querySelector<HTMLElement>('[data-thread-item$=":lead"] [role]')!;
+    main.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(screen.getByText("helper").first()).toBeVisible();
   });
 });
 

@@ -74,7 +74,6 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
-  InboxIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -278,8 +277,6 @@ import {
 } from "./CommandPaletteThreadItems";
 import { useCommandPaletteSettingsItems } from "./CommandPaletteSettingsItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
-import { memoryTrayOpenAtom, useMemoryTray } from "./memory/memoryState";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   PORT_FORWARD_GROUP_PREFIX,
   useCommandPalettePortForwardItem,
@@ -657,7 +654,6 @@ function OpenCommandPaletteDialog(props: {
       )
     : null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const { configured: memoryConfigured } = useMemoryTray();
   const activeThreadHasSubagents = useThreadHasSubagents(
     activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
   );
@@ -2136,20 +2132,6 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/usage" });
     },
   });
-
-  if (memoryConfigured) {
-    actionItems.push({
-      kind: "action",
-      value: "action:memory",
-      searchTerms: ["memory", "proposals", "inbox", "approve", "reject", "facts", "decisions"],
-      title: "Open memory proposals",
-      icon: <InboxIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "memory.open",
-      run: async () => {
-        appAtomRegistry.set(memoryTrayOpenAtom, true);
-      },
-    });
-  }
 
   for (const direction of [1, -1] as const) {
     const title =

@@ -94,6 +94,7 @@ import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layou
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
+  threadGroupMainRowProps,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -689,6 +690,17 @@ export function HomeScreen(props: HomeScreenProps) {
       </>
     );
   };
+  const groupPermissionSources = {
+    canOperate: (id: EnvironmentId) =>
+      rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
+    canTriage: (id: EnvironmentId) => {
+      const permissions = rowPermissionsByEnvironmentId.get(id);
+      return permissions?.canOperateThread === true || permissions?.triageOnly === true;
+    },
+    pinningEnvironmentIds,
+    settlementEnvironmentIds,
+    snoozeEnvironmentIds,
+  };
   const renderRow = (item: HomeListItem) => {
     if (item.type === "list-shelf-spacer") {
       return <ThreadListShelfSpacer store={shelfAnchor.store} />;
@@ -737,14 +749,7 @@ export function HomeScreen(props: HomeScreenProps) {
           sharedWakeLabelText={item.sharedWakeLabelText}
           {...threadGroupHeadingPermissions({
             heading: item.heading,
-            canOperate: (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread === true,
-            canTriage: (id) => {
-              const permissions = rowPermissionsByEnvironmentId.get(id);
-              return permissions?.canOperateThread === true || permissions?.triageOnly === true;
-            },
-            pinningEnvironmentIds,
-            settlementEnvironmentIds,
-            snoozeEnvironmentIds,
+            ...groupPermissionSources,
           })}
           snoozePresets={resolvedSnoozePresets.get(item.heading.environmentIds[0]!)}
           snoozePresetSettings={snoozePresetsByEnvironmentId.get(item.heading.environmentIds[0]!)}
@@ -832,6 +837,12 @@ export function HomeScreen(props: HomeScreenProps) {
         groupEnd={item.item.groupEnd}
         groupActive={item.item.groupActive}
         canGroupThreads={rowPermissions.canGroupThreads}
+        canSetThreadRole={rowPermissions.canSetThreadRole}
+        {...threadGroupMainRowProps({
+          heading: item.item.groupHeading,
+          permissions: groupPermissionSources,
+          onToggle: toggleThreadGroup,
+        })}
         threadGroups={listedThreadGroups}
         hasQueuedMessages={item.hasQueuedMessages}
         snoozed={item.item.snoozed}

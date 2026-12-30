@@ -404,6 +404,35 @@ export function formatModelSlugName(slug: string): string {
   );
 }
 
+const MODEL_VENDOR_WORDS = new Set([
+  "anthropic",
+  "claude",
+  "gemini",
+  "google",
+  "gpt",
+  "grok",
+  "openai",
+  "xai",
+]);
+
+const MODEL_DOTTED_PREFIX =
+  /^(?:(?:us|eu|apac|global)\.)?(?:(?:ai21|amazon|anthropic|cohere|deepseek|google|meta|mistral|openai|qwen|xai)\.)?/;
+
+export function shortModelName(model: string, displayName?: string): string {
+  const words = model
+    .slice(model.lastIndexOf("/") + 1)
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, "")
+    .toLowerCase()
+    .replace(MODEL_DOTTED_PREFIX, "")
+    .replace(/-v\d+:\d+$/, "")
+    .split(/[\s_-]+/)
+    .filter(
+      (word) => word !== "" && !MODEL_VENDOR_WORDS.has(word) && !/^v?\d+(\.\d+)*[a-z]?$/.test(word),
+    );
+
+  return words.length > 0 ? words.join(" ") : (displayName ?? formatModelSlugName(model));
+}
+
 export function normalizeModelSlug(
   model: string | null | undefined,
   provider: ProviderDriverKind = DEFAULT_PROVIDER_DRIVER_KIND,

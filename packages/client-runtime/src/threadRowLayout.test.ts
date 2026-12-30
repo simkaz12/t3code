@@ -38,6 +38,19 @@ describe("stored thread row layouts", () => {
   });
 });
 
+it.each([
+  { name: "web", defaults: undefined },
+  { name: "mobile", defaults: MOBILE_DEFAULT_STORED_LAYOUT },
+])("puts role and model on the stock $name row but hides them from a saved one", ({ defaults }) => {
+  const stock = resolveSidebarRowLayout({}, defaults);
+  expect(ids(stock.bottom)?.slice(0, 2)).toEqual(["role", "model"]);
+  expect(ids(stock.hidden)).toContain("environment");
+
+  const saved = resolveSidebarRowLayout({ bottom: ["environment:wide"] }, defaults);
+  expect(ids(saved.bottom)).not.toContain("role");
+  expect(ids(saved.hidden)).toEqual(expect.arrayContaining(["role", "model"]));
+});
+
 // Mulberry32: seeded, so a failure reproduces from its iteration.
 function random(seed: number) {
   let state = seed >>> 0;

@@ -9,6 +9,7 @@ import {
   getProviderOptionDescriptors,
   readCustomModelEntries,
   modelSelectionsEqual,
+  shortModelName,
   pickModelSelection,
   withImplicitFastModeDefault,
 } from "./model.ts";
@@ -206,5 +207,26 @@ describe("withImplicitFastModeDefault", () => {
     expect(withImplicitFastModeDefault(caps, [{ id: "fastMode", value: true }])).toEqual([
       { id: "fastMode", value: true },
     ]);
+  });
+});
+
+describe("shortModelName", () => {
+  it.each([
+    ["claude-fable-5-2", undefined, "fable"],
+    ["Claude Fable 5.2", undefined, "fable"],
+    ["Claude Opus 5.6", undefined, "opus"],
+    ["claude-opus-5-6[1m]", undefined, "opus"],
+    ["anthropic/claude-sonnet-4-5-20250929", undefined, "sonnet"],
+    ["gpt-6.1-sol", undefined, "sol"],
+    ["Composer 2.5", undefined, "composer"],
+    ["gpt-6.1", "GPT 6.1", "GPT 6.1"],
+    ["gpt-6.1", undefined, "GPT-6.1"],
+    ["openai.gpt-6.1-sol", undefined, "sol"],
+    ["anthropic.claude-sonnet-5", undefined, "sonnet"],
+    ["us.anthropic.claude-opus-4-1-20250805-v1:0", undefined, "opus"],
+    ["openai.gpt-6.1", undefined, "openai.gpt-6.1"],
+    ["acme.coder-2", undefined, "acme.coder"],
+  ])("shortens %s", (model, displayName, expected) => {
+    expect(shortModelName(model, displayName)).toBe(expected);
   });
 });

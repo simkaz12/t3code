@@ -1,4 +1,5 @@
-import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatModelSlugName, shortModelName } from "@t3tools/shared/model";
+import { threadRoleLabels, type GroupStatus } from "@t3tools/client-runtime/state/thread-groups";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -39,24 +40,31 @@ import {
   type EnvironmentMachineKind,
   type ProjectIconColor,
   type ScopedThreadRef,
+  type ThreadRole,
 } from "@t3tools/contracts";
 
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   AlarmClockIcon,
   AlarmClockOffIcon,
+  AlignLeftIcon,
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
+  CircleDotIcon,
   ClockIcon,
+  CodeIcon,
+  EyeIcon,
   FolderGit2Icon,
   GitBranchIcon,
   PinIcon,
   PinOffIcon,
+  SearchIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -593,6 +601,24 @@ type SortableThreadRowBag = Pick<
   "listeners" | "setNodeRef" | "transform" | "transition" | "isDragging"
 >;
 
+const ROLE_ICONS: Record<ThreadRole, typeof CircleDotIcon> = {
+  main: CircleDotIcon,
+  ex: SearchIcon,
+  do: CodeIcon,
+  rew: EyeIcon,
+};
+
+export type SidebarGroupPanel = "first" | "middle" | "last" | "first last";
+
+export interface SidebarGroupHeading {
+  readonly id: string;
+  readonly collapsed: boolean;
+  readonly summary: { readonly count: number; readonly status: GroupStatus | null } | null;
+  /** The Settled page lists only some of the group's members. */
+  readonly partial: boolean;
+  readonly onToggle: () => void;
+}
+
 export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
 export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
 
@@ -658,19 +684,20 @@ export function SortableThreadRow(
     transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
-  // Quiet shells skip opens increments and running streaming-tick count/preview churn.
-  const liveThread = useQuietThreadShell(
-    scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
-  );
-  // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
-  const thread =
-    liveThread === null
-      ? rowProps.thread
-      : rowProps.thread.runtime !== null
-        ? asLaunchingThread(liveThread)
-        : liveThread;
+  const thread = useListedThread(rowProps.thread);
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
+}
+/** The live shell of a listed thread, keeping the list's launch overlay. */
+export function useListedThread(listed: SidebarThreadSummary) {
+  // Quiet shells skip opens increments and running streaming-tick count/preview churn.
+  const liveThread = useQuietThreadShell(scopeThreadRef(listed.environmentId, listed.id));
+  // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
+  return liveThread === null
+    ? listed
+    : listed.runtime !== null
+      ? asLaunchingThread(liveThread)
+      : liveThread;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -892,6 +919,9 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
+  groupPanel?: SidebarGroupPanel | undefined;
+  groupHeading?: SidebarGroupHeading | undefined;
+  groupMixedEnvironments?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
@@ -1017,6 +1047,84 @@ const NO_INTENT_PREFETCH = {
   onPointerLeave: undefined,
   onPointerDown: undefined,
 } as const;
+
+function ThreadRoleIcon(props: { role: ThreadRole; label: string }) {
+  const Icon = ROLE_ICONS[props.role];
+  return (
+    <SharedTooltipTrigger
+      render={<span role="img" aria-label={props.label} className="inline-flex shrink-0" />}
+      side="top"
+      label={props.label}
+    >
+      <Icon aria-hidden className="size-4 shrink-0 text-sidebar-foreground/80" />
+    </SharedTooltipTrigger>
+  );
+}
+
+function GroupToggle({ heading }: { heading: SidebarGroupHeading }) {
+  const gt = useGT();
+  return (
+    <button
+      type="button"
+      data-sidebar-toggle
+      aria-expanded={!heading.collapsed}
+      aria-label={heading.collapsed ? gt`Expand group` : gt`Collapse group`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        heading.onToggle();
+      }}
+      className="-m-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-1 text-icon-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <ChevronDownIcon aria-hidden className={cn("size-4", heading.collapsed && "-rotate-90")} />
+    </button>
+  );
+}
+
+function GroupSummaryBadge(props: {
+  count: string;
+  status: ReturnType<typeof resolveThreadStatusPresentation>;
+}) {
+  const gt = useGT();
+  const countLabel = gt`Other threads in group: ${{ count: props.count }}`;
+  const { status } = props;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5">
+      <span
+        role="img"
+        aria-label={countLabel}
+        className="inline-flex items-center gap-1 tabular-nums"
+      >
+        <AlignLeftIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        {props.count}
+      </span>
+      {status ? (
+        <span role="img" aria-label={status.label} className="inline-flex shrink-0">
+          <TopStatusIcon
+            icon={status.icon}
+            className={status.icon === "waiting" ? "text-info-foreground" : status.className}
+          />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * A grouped row names its machine only when the group's members differ in it, also under a layout
+ * that hides the item.
+ */
+function withGroupEnvironment(
+  tokens: ReadonlyArray<SidebarRowToken>,
+  props: Pick<SidebarThreadRowProps, "layout" | "groupMixedEnvironments">,
+) {
+  const hidden = props.layout.hidden.find((token) => token.id === "environment");
+  if (!props.groupMixedEnvironments || !hidden) return tokens;
+  const after = tokens.findLastIndex((token) => token.id === "role" || token.id === "model");
+  return tokens.toSpliced(after + 1, 0, hidden);
+}
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
@@ -1646,6 +1754,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
+  const role = props.groupHeading ? "main" : thread.role;
+  const roleBadge = role ? (
+    <ThreadRoleIcon role={role} label={messages(threadRoleLabels[role])} />
+  ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1664,6 +1776,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : null;
       case "environment":
         if (props.environmentLabel === null) return null;
+        if (variant === "outline" && !props.groupMixedEnvironments) return null;
         return token.form === "compact" ? (
           compactEnvironment
         ) : (
@@ -1677,6 +1790,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             <span className="min-w-0 truncate" dir={textDirection(props.environmentLabel)}>
               {props.environmentLabel}
             </span>
+          </span>
+        );
+      case "role":
+        return roleBadge;
+      case "model":
+        return (
+          <span className="min-w-0 truncate text-secondary-label text-xs">
+            {shortModelName(thread.modelSelection.model, modelLabel)}
           </span>
         );
       case "branch":
@@ -1753,6 +1874,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       .filter((item) => item.node !== null)
       .map((item) => <Fragment key={item.token.key}>{item.node}</Fragment>);
   };
+  const summary = props.groupHeading?.summary;
+  const summaryStatus = summary?.status
+    ? resolveThreadStatusPresentation(gt, { ...summary.status, woke: false })
+    : null;
+  const groupSummaryNode =
+    props.groupHeading && summary && summary.count > 0 ? (
+      <GroupSummaryBadge
+        count={`${summary.count}${props.groupHeading.partial ? "+" : ""}`}
+        status={summaryStatus}
+      />
+    ) : null;
   const titleLine =
     (["top", "middle", "bottom"] as const).find((line) =>
       props.layout[line].some((token) => token.id === "title"),
@@ -1803,7 +1935,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // The provider icon decides, or the pull request when it is the only end item that draws.
   const endLead = outlineEnd.filter((token) => nodeFor(token) !== null).at(-1);
   const endSitsRight = endLead !== undefined && sitsRight(endLead);
-  const underTitleLine =
+  const spacedLine =
     endSitsRight && !joinedLine.some((token) => token.id === "spacer")
       ? [
           ...joinedLine.slice(0, -outlineEnd.length),
@@ -1811,6 +1943,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           ...outlineEnd,
         ]
       : joinedLine;
+  const underTitleLine =
+    variant === "outline" ? withGroupEnvironment(spacedLine, props) : spacedLine;
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
       ? {
@@ -1844,21 +1978,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const metaLine = bottomFolds ? null : (
-    <div
-      className={cn(
-        // A kept line holds its height with nothing on it.
-        "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-        // Clipped across only: the line can be shorter than the badge's reach below the icon.
-        LINE_BADGE_ROOM_CLASS_NAME,
-        titleLine === "bottom" &&
-          !inFolderVariant &&
-          (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
-      )}
-    >
-      {renderLine("bottom", tokensFor("bottom"))}
-    </div>
-  );
+  const bottomTokens = tokensFor("bottom");
+  const agentsAt = bottomTokens.findIndex((token) => token.id === "agents");
+  const summaryAt = agentsAt < 0 ? bottomTokens.length : agentsAt;
+  const metaLine =
+    bottomFolds && groupSummaryNode === null ? null : (
+      <div
+        className={cn(
+          // A kept line holds its height with nothing on it.
+          "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
+          // Clipped across only: the line can be shorter than the badge's reach below the icon.
+          LINE_BADGE_ROOM_CLASS_NAME,
+          titleLine === "bottom" &&
+            !inFolderVariant &&
+            (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+        )}
+      >
+        {renderLine("bottom", bottomTokens.slice(0, summaryAt))}
+        {groupSummaryNode}
+        {renderLine("bottom", bottomTokens.slice(summaryAt))}
+      </div>
+    );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
@@ -1871,11 +2011,31 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const underline = props.isActive
+    ? "active"
+    : props.groupHeading && props.activeGroup
+      ? "main"
+      : null;
+  const rowUnderline = underline ? (
+    <span
+      aria-hidden
+      data-row-underline={underline}
+      className={cn(
+        "pointer-events-none absolute bottom-0.5 z-10 h-0.5",
+        variant === "outline" ? "inset-x-2.5" : "inset-x-(--sidebar-row-content-inset)",
+        underline === "active" ? "bg-primary" : "bg-sidebar-foreground/22",
+      )}
+    />
+  ) : null;
 
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    const panel = outline ? props.groupPanel : undefined;
+    const shownPanel = props.dragInGroup == null ? panel : undefined;
+    const panelFirst = shownPanel?.startsWith("first") === true;
+    const panelLast = shownPanel?.endsWith("last") === true;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1901,6 +2061,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <li
         data-thread-item={threadKey}
         data-sidebar-section={props.section}
+        data-group-heading={props.groupHeading?.id}
+        data-group-panel={shownPanel}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
@@ -1909,10 +2071,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
+          !panel && (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
+          shownPanel &&
+            cn(
+              "isolate px-1",
+              "before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+              "before:border-x before:border-sidebar-border before:bg-sidebar-foreground/4",
+              panelFirst && "pt-2 before:top-1 before:rounded-t-lg before:border-t",
+              panelLast && "pb-1 before:rounded-b-lg before:border-b",
+              props.groupTint && projectIconTintClassName(props.groupTint),
+            ),
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
+            !panel &&
             props.groupTint &&
             props.dragInGroup == null &&
             cn(
@@ -1922,7 +2094,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ),
         )}
       >
-        {outline && props.dragInGroup !== false ? (
+        {outline && !panel && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
           <span
@@ -1967,7 +2139,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline ? (panel ? "ps-2.5" : "ps-3") : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1998,7 +2170,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline && shows("projectIcon") ? projectFavicon : null}
+            {props.groupHeading ? <GroupToggle heading={props.groupHeading} /> : null}
+            {outline && !props.groupHeading && shows("projectIcon") ? projectFavicon : null}
             {draftIndicator}
             {title}
             {outline ? (
@@ -2161,6 +2334,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
+          {outline ? rowUnderline : null}
         </ThreadHoverCardTrigger>
       </li>
     );
@@ -2207,6 +2381,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
       >
+        {rowUnderline}
         {/* Set through a class, not an inline height: without app CSS (browser tests), the
             unstyled contents would overflow a fixed height onto the next card. */}
         <div

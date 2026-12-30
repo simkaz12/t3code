@@ -7,6 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ThreadRole } from "./orchestrationV2.ts";
 import { ThreadLinkedPullRequest } from "./threadPullRequest.ts";
 import { ThreadTitleRegeneration } from "./threadTitle.ts";
 
@@ -45,8 +46,13 @@ export type ThreadMetadataMcpAction = typeof ThreadMetadataMcpAction.Type;
 
 export const ThreadMetadataMcpUpdateInput = Schema.Struct({
   threadId: Schema.optional(ThreadId),
-  action: ThreadMetadataMcpAction,
+  action: Schema.optional(ThreadMetadataMcpAction),
   title: Schema.optional(ThreadMetadataTitle),
+  role: Schema.optional(
+    Schema.NullOr(ThreadRole).annotate({
+      description: "main, ex (exploration), do (build), rew (review); null clears.",
+    }),
+  ),
   clientRequestId: Schema.optional(ThreadMetadataClientRequestId),
 }).check(
   Schema.makeFilter((input) =>
@@ -54,12 +60,15 @@ export const ThreadMetadataMcpUpdateInput = Schema.Struct({
       ? true
       : "rename requires title; regenerate_title does not accept one.",
   ),
+  Schema.makeFilter((input) =>
+    input.action !== undefined || input.role !== undefined ? true : "Pass action or role.",
+  ),
 );
 export type ThreadMetadataMcpUpdateInput = typeof ThreadMetadataMcpUpdateInput.Type;
 
 export const ThreadMetadataMcpUpdateResult = Schema.Struct({
   threadId: ThreadId,
-  action: ThreadMetadataMcpAction,
+  action: Schema.optional(ThreadMetadataMcpAction),
   commandId: CommandId,
   sequence: NonNegativeInt,
   title: Schema.String,

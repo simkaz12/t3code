@@ -76,7 +76,6 @@ import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeConte
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
-import { MemorySettings } from "../memory/MemorySettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
@@ -2467,16 +2466,9 @@ export function ThreadsSettingsPanel() {
         />
         <PromptSuggestionsRow />
         <AdvancedSettings
-          targetIds={[
-            setting("thread-title-instructions").id,
-            setting("response-streaming").id,
-            setting("memory-scope").id,
-            setting("memory-server-url").id,
-            setting("memory-cleaner-confidence").id,
-          ]}
+          targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
         >
           <ThreadTitleInstructionsSettings />
-          <MemorySettings />
           <SettingsRow
             serverScoped
             settingKeys={["responseStreamingMode"]}

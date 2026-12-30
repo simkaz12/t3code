@@ -28,6 +28,7 @@ import { editThreadGroup, threadGroupDraft } from "./threadGroupActions";
 export function ThreadGroupTint(props: {
   readonly color: ProjectIconColor;
   readonly heading?: boolean;
+  readonly start?: boolean;
   readonly end: boolean;
 }) {
   const { colorScheme } = useControlTheme();
@@ -44,8 +45,8 @@ export function ThreadGroupTint(props: {
         left: 8 - THREAD_LIST_GROUP_INSETS.marginLeft,
         right: props.heading ? 8 : 8 - THREAD_LIST_GROUP_INSETS.marginLeft,
         backgroundColor: PROJECT_ICON_COLORS[props.color],
-        borderTopLeftRadius: props.heading ? 10 : 0,
-        borderTopRightRadius: props.heading ? 10 : 0,
+        borderTopLeftRadius: props.heading || props.start ? 10 : 0,
+        borderTopRightRadius: props.heading || props.start ? 10 : 0,
         borderBottomLeftRadius: props.end ? 10 : 0,
         borderBottomRightRadius: props.end ? 10 : 0,
       }}

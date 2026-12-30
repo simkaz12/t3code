@@ -26,6 +26,7 @@ import {
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
+import { threadActionTargets } from "@t3tools/client-runtime/state/thread-groups";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -192,6 +193,8 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
+import { useThreadListActions } from "../home/useThreadListActions";
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -804,6 +807,7 @@ function ThreadDetailBody(
     lastVisitedAt: props.selectedThread.lastVisitedAt,
     latestRunCompletedAt: props.selectedThread.latestRun?.completedAt ?? null,
   });
+  const { unsettleThreads, unsnoozeThreads } = useThreadListActions();
   const runStatusAction = async (action: "stop" | "wake" | "unsettle" | "dismiss") => {
     const permitted =
       action === "wake" || action === "unsettle" ? canTriageThread : props.canOperateThread;
@@ -817,6 +821,29 @@ function ThreadDetailBody(
       retryAt: null,
     };
     props.setStatusRequests((current) => ({ ...current, [request.threadKey]: request }));
+
+    const groupAction =
+      action === "unsettle" ? "unsettle" : action === "wake" ? "unsnooze" : undefined;
+    const groupTargets =
+      groupAction === undefined
+        ? []
+        : threadActionTargets(
+            props.selectedThread,
+            appAtomRegistry.get(environmentThreadShells.liveNavigationThreadShellsAtom),
+            groupAction,
+            new Date().toISOString(),
+            appAtomRegistry.get(queuedThreadKeysAtom),
+          );
+    if (groupTargets.length > 1) {
+      await (groupAction === "unsettle" ? unsettleThreads : unsnoozeThreads)(groupTargets);
+      props.setStatusRequests((current) =>
+        current[request.threadKey] !== request
+          ? current
+          : { ...current, [request.threadKey]: undefined },
+      );
+      return;
+    }
+
     const target = {
       environmentId: props.environmentId,
       input: { threadId: props.selectedThread.id },

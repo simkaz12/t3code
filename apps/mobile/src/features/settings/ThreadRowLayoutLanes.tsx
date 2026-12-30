@@ -415,6 +415,9 @@ function LayoutChip(props: {
   const m = useMessages();
   const gt = useGT();
   const { token, content } = props;
+  const itemLabel = m(
+    SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ?? SIDEBAR_ROW_ITEMS[0].label,
+  );
   if (token.id === "spacer") {
     return (
       <View className="h-[30px] flex-row items-center gap-1 rounded-full border border-dashed border-border px-3">
@@ -440,7 +443,23 @@ function LayoutChip(props: {
             {content.title}
           </Text>
         ) : (
-          threadRowItemNode(token, content, m)
+          <>
+            {token.id === "model" ? (
+              <SymbolView
+                name="brain"
+                size={content.metrics.machineIconSize}
+                tintColorClassName={content.tone.icon}
+                type="monochrome"
+              />
+            ) : (
+              threadRowItemNode(token, content, m)
+            )}
+            {token.id === "role" || token.id === "model" ? (
+              <Text className={cn("shrink text-xs", content.tone.text)} numberOfLines={1}>
+                {itemLabel}
+              </Text>
+            ) : null}
+          </>
         )}
         {token.form ? (
           <SymbolView name="chevron.down" size={10} tintColorClassName="accent-foreground-muted" />

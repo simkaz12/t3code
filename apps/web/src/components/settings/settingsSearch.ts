@@ -403,7 +403,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "city-background",
-    title: "Background",
+    title: msg("Background"),
     to: "/settings/appearance",
     searchTerms: ["city 783 pattern cubes grid isometric dots hatch"],
   },
@@ -1174,27 +1174,6 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
-  },
-  {
-    id: "memory-scope",
-    title: "Memory scope",
-    to: "/settings/threads",
-    scope: "project-defaults",
-    searchTerms: ["memory proposals recall tabularium repository name shared partner"],
-  },
-  {
-    id: "memory-server-url",
-    title: "Memory server URL",
-    to: "/settings/threads",
-    scope: "environment-defaults",
-    searchTerms: ["memory proposals tray tabularium agents server address"],
-  },
-  {
-    id: "memory-cleaner-confidence",
-    title: "Cleaner confidence floor",
-    to: "/settings/threads",
-    scope: "environment-defaults",
-    searchTerms: ["memory cleaner confidence floor jev threshold tiles"],
   },
   {
     id: "app-version",

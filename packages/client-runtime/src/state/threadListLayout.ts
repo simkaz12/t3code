@@ -10,6 +10,12 @@ import {
   threadGroupPullRequestCount,
   pinnedThreadsByGroup,
   threadGroupPinTargets,
+  groupSummary,
+  isSameThread,
+  threadGroupMains,
+  threadGroupSectionShelf,
+  type ThreadGroupMains,
+  type GroupSummary,
 } from "./threadGroups.ts";
 import type { EnvironmentId, ProjectId, ScopedProjectRef, ThreadGroup } from "@t3tools/contracts";
 import {
@@ -460,10 +466,12 @@ export function getThreadListOrderedSection(input: {
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
   // Moves plan against the visible order, which keeps group members together.
+  const groupMains = threadGroupMains(() => visible, input.now, queuedThreadKeys);
   return [
     ...adjacentGroupMembers(
       applyPendingThreadOrder(ordered, input.section, pending),
       input.section !== "pinned",
+      (groupId) => groupMains(groupId, "active"),
     ),
   ];
 }
@@ -582,8 +590,10 @@ export interface ThreadListGroupHeading {
   readonly collapsed: boolean;
   /** The group holds the selected thread. */
   readonly active: boolean;
-  /** Only while collapsed: the most urgent state among the group's threads. */
+  /** Only while collapsed, for a group with no main: the most urgent state among its threads. */
   readonly dot: ProjectFolderDot | null;
+  /** Only while collapsed, for a group with a main: what its row says about the other members. */
+  readonly summary: GroupSummary | null;
   readonly pullRequestCount: number;
   /** Every thread under a Snoozed heading wakes at this time. */
   readonly sharedWakeAt: string | null;
@@ -694,6 +704,18 @@ export interface ThreadListGroupHeadingPlacement {
   readonly heading: ThreadListGroupHeading;
 }
 
+function groupSummariesEqual(a: GroupSummary | null, b: GroupSummary | null) {
+  return (
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      a.count === b.count &&
+      a.status?.status === b.status?.status &&
+      a.status?.unread === b.status?.unread &&
+      a.status?.goal === b.status?.goal)
+  );
+}
+
 export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadListGroupHeading) {
   return (
     a.key === b.key &&
@@ -703,6 +725,7 @@ export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadLis
     a.collapsed === b.collapsed &&
     a.active === b.active &&
     a.dot === b.dot &&
+    groupSummariesEqual(a.summary, b.summary) &&
     a.pullRequestCount === b.pullRequestCount &&
     a.sharedWakeAt === b.sharedWakeAt &&
     a.environmentIds.join("\n") === b.environmentIds.join("\n") &&
@@ -711,14 +734,15 @@ export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadLis
 }
 
 /**
- * Headings for the groups in one section's rows, and the rows left once collapsed groups hide
- * theirs. A collapsed group still lists the selected thread. `loaded` is every loaded thread of
- * the shelf when `threads` shows part of it.
+ * One section's group headings and the rows collapsed groups leave. Main's heading goes to its
+ * row (`mainHeadings`), not to a row of its own. `loaded` is the whole shelf when `threads` is a
+ * page, for the counts. A group whose main is off the page keeps a heading row.
  */
 function layoutThreadGroupSection(input: {
   readonly groupIcons: ReturnType<typeof threadGroupIcons>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly loaded?: ReadonlyArray<EnvironmentThreadShell>;
+  readonly groupMains: ThreadGroupMains;
   readonly section: ThreadListSection;
   /** The list index of the section's first row. */
   readonly startIndex: number;
@@ -730,7 +754,10 @@ function layoutThreadGroupSection(input: {
   const headings: ThreadListGroupHeadingPlacement[] = [];
   const ends = new Set<EnvironmentThreadShell>();
   const activeIds = new Set<string>();
-  if (groups.size === 0) return { threads, outlines: null, headings, ends, activeIds };
+  const mainHeadings = new Map<EnvironmentThreadShell, ThreadListGroupHeading>();
+  if (groups.size === 0) {
+    return { threads, outlines: null, headings, mainHeadings, ends, activeIds };
+  }
   const loadedGroups =
     input.loaded === undefined || input.loaded === threads ? null : threadGroups(input.loaded);
   const outlines = threadGroupRows(threads, input.groupIcons);
@@ -752,37 +779,46 @@ function layoutThreadGroupSection(input: {
       const selected = members.find(
         (member) => `${member.environmentId}:${member.id}` === input.selectedThreadKey,
       );
-      const last = collapsed ? selected : members.at(-1);
+      const resolved = input.groupMains(group.id, threadGroupSectionShelf(section));
+      const main = (resolved && members.find((member) => isSameThread(member, resolved))) ?? null;
+      const last = collapsed ? (selected ?? main) : members.at(-1);
       if (last) ends.add(last);
       if (selected) activeIds.add(group.id);
       const icon = input.groupIcons.get(group.id);
-      headings.push({
-        index: input.startIndex + shown.length,
-        heading: {
-          key: `group:${section}:${group.id}`,
-          group: icon ? { ...group, icon } : group,
-          section,
-          count: members.length,
-          partial: (loadedGroups?.get(group.id)?.length ?? 0) > members.length,
-          collapsed,
-          active: selected !== undefined,
-          dot: collapsed ? resolveProjectFolderDot(members) : null,
-          pullRequestCount: threadGroupPullRequestCount(members),
-          sharedWakeAt:
-            section === "snoozed" && members.every((member) => member.snoozedUntil === wake)
-              ? wake
-              : null,
-          environmentIds: [...new Set(members.map((member) => member.environmentId))].sort(),
-          threadKeys: members.map((member) => `${member.environmentId}:${member.id}`),
-        },
-      });
+      const heading: ThreadListGroupHeading = {
+        key: `group:${section}:${group.id}`,
+        group: icon ? { ...group, icon } : group,
+        section,
+        count: members.length,
+        partial: (loadedGroups?.get(group.id)?.length ?? 0) > members.length,
+        collapsed,
+        active: selected !== undefined,
+        dot: collapsed && main === null ? resolveProjectFolderDot(members) : null,
+        summary: collapsed && main !== null ? groupSummary(members, main) : null,
+        pullRequestCount: threadGroupPullRequestCount(members),
+        sharedWakeAt:
+          section === "snoozed" && members.every((member) => member.snoozedUntil === wake)
+            ? wake
+            : null,
+        environmentIds: [...new Set(members.map((member) => member.environmentId))].sort(),
+        threadKeys: members.map((member) => `${member.environmentId}:${member.id}`),
+      };
+      if (main) mainHeadings.set(main, heading);
+      else headings.push({ index: input.startIndex + shown.length, heading });
     }
-    if (!collapsedIds.has(group.id) || key === input.selectedThreadKey) shown.push(thread);
+    if (
+      !collapsedIds.has(group.id) ||
+      mainHeadings.has(thread) ||
+      key === input.selectedThreadKey
+    ) {
+      shown.push(thread);
+    }
   }
-  return { threads: shown, outlines, headings, ends, activeIds };
+  return { threads: shown, outlines, headings, mainHeadings, ends, activeIds };
 }
 
 export interface ThreadListItem {
+  readonly groupHeading?: ThreadListGroupHeading;
   readonly outline?: ThreadGroupRow | undefined;
   /** The last row its group's heading lists. */
   readonly groupEnd?: boolean;
@@ -979,6 +1015,13 @@ function withThreadGroupHeadings<Row>(
   return out;
 }
 
+function rowGroupHeadingsEqual(
+  a: ThreadListGroupHeading | undefined,
+  b: ThreadListGroupHeading | undefined,
+) {
+  return a === b || (a !== undefined && b !== undefined && threadGroupHeadingsEqual(a, b));
+}
+
 /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
 export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
   previous: ThreadListRowItem<P>,
@@ -991,6 +1034,7 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.key === item.key &&
         previous.item.thread === item.item.thread &&
         groupRowsEqual(previous.item.outline, item.item.outline) &&
+        rowGroupHeadingsEqual(previous.item.groupHeading, item.item.groupHeading) &&
         previous.item.groupEnd === item.item.groupEnd &&
         previous.item.groupActive === item.item.groupActive &&
         previous.item.variant === item.item.variant &&
@@ -1374,8 +1418,11 @@ export function buildThreadListItems(input: {
   }
 
   // A pending reorder can split a group, so its members are put back together.
+  const activeMain = (groupId: string) => partition.groupMains(groupId, "active");
   const orderedPinned = adjacentGroupMembers(
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
+    false,
+    activeMain,
   );
   const orderedActive =
     projectFolders !== null || workingShelfEnabled
@@ -1383,6 +1430,7 @@ export function buildThreadListItems(input: {
       : adjacentGroupMembers(
           applyPendingThreadOrder(partition.activeThreads, "active", pending),
           true,
+          activeMain,
         );
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const shelves = deriveThreadListShelves({
@@ -1397,6 +1445,7 @@ export function buildThreadListItems(input: {
     settledLimit: input.settledLimit ?? Number.POSITIVE_INFINITY,
     isListedSettled: input.isListedSettled,
     unloadedSettledCount: input.unloadedSettledCount,
+    groupMains: partition.groupMains,
   });
 
   const items: ThreadListItem[] = [];
@@ -1411,11 +1460,19 @@ export function buildThreadListItems(input: {
     // A closed shelf keeps only the open thread. Its group cannot expand until the shelf opens.
     const grouped =
       loaded === null || shape.variant === "folder"
-        ? { threads: listed, outlines: null, headings: [], ends: null, activeIds: null }
+        ? {
+            threads: listed,
+            outlines: null,
+            headings: [],
+            mainHeadings: null,
+            ends: null,
+            activeIds: null,
+          }
         : layoutThreadGroupSection({
             threads: listed,
             groupIcons,
             loaded,
+            groupMains: partition.groupMains,
             section,
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
@@ -1423,8 +1480,10 @@ export function buildThreadListItems(input: {
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {
+      const groupHeading = grouped.mainHeadings?.get(thread);
       items.push({
         thread,
+        ...(groupHeading ? { groupHeading } : {}),
         outline: grouped.outlines?.get(thread),
         ...(grouped.ends?.has(thread) ? { groupEnd: true } : {}),
         ...(thread.group && grouped.activeIds?.has(thread.group.id) ? { groupActive: true } : {}),

@@ -25,6 +25,8 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "projectIcon", label: msg("Project icon") },
   { id: "projectName", label: msg("Project name") },
   { id: "environment", label: msg("Environment") },
+  { id: "role", label: msg({ context: "what a thread does in its thread group" })`Role` },
+  { id: "model", label: msg({ context: "the AI model a thread uses" })`Model` },
   { id: "branch", label: msg("Branch and worktree") },
   { id: "terminals", label: msg("Running terminals") },
   { id: "pullRequest", label: msg("Pull request") },
@@ -81,10 +83,12 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  bottom: ["role", "model", "spacer", "pullRequest", "agents"],
+  hidden: ["projectName", "environment:wide", "branch:wide", "terminals", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
+
+const HIDDEN_WHEN_UNMENTIONED = new Set<SidebarRowItemId>(["role", "model"]);
 
 export function resolveSidebarRowLayout(
   stored: StoredSidebarRowLayout,
@@ -125,11 +129,11 @@ export function resolveSidebarRowLayout(
       if (token) place(line, token);
     }
   }
-  // Items a saved layout never mentions, such as ones added later, take their default line.
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of defaults[line]) {
       const token = parseToken(value);
-      if (token && token.id !== "spacer") place(line, token);
+      if (!token || token.id === "spacer") continue;
+      place(HIDDEN_WHEN_UNMENTIONED.has(token.id) ? "hidden" : line, token);
     }
   }
   return layout;

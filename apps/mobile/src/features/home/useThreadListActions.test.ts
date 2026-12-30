@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   onArchivedRefresh: undefined as (() => void) | undefined,
   scopes: new Map<string, Set<string>>(),
   shells: [] as EnvironmentThreadShell[],
+  unloadedEnvironmentIds: new Set<string>(),
   requests: [] as {
     action: string;
     environmentId: string;
@@ -35,6 +36,7 @@ const state = vi.hoisted(() => ({
   dialogs: [] as { onConfirm: () => void; onCancel?: () => void }[],
   alerts: [] as {
     title: string;
+    message?: string;
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
@@ -64,8 +66,8 @@ vi.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Light: "light" },
 }));
 vi.mock("../../components/ui/Dialog", () => ({
-  alert: (title: string, _message: string, buttons?: { text: string; onPress?: () => void }[]) =>
-    state.alerts.push({ title, buttons }),
+  alert: (title: string, message: string, buttons?: { text: string; onPress?: () => void }[]) =>
+    state.alerts.push({ title, message, buttons }),
   confirm: (dialog: { onConfirm: () => void; onCancel?: () => void }) => state.dialogs.push(dialog),
 }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
@@ -104,20 +106,22 @@ vi.mock("../../state/atom-registry", async () => {
               : atom === "queued-thread-keys" || atom === "pending-sync"
                 ? new Set<string>()
                 : new Map(
-                    [...state.scopes.keys()].map((environmentId) => [
-                      environmentId,
-                      {
-                        environment: {
-                          capabilities: {
-                            threadSettlement: true,
-                            threadSnooze: true,
-                            threadPinning: true,
-                            threadPinReorder: true,
-                            threadTitleRegeneration: true,
+                    [...state.scopes.keys()]
+                      .filter((environmentId) => !state.unloadedEnvironmentIds.has(environmentId))
+                      .map((environmentId) => [
+                        environmentId,
+                        {
+                          environment: {
+                            capabilities: {
+                              threadSettlement: true,
+                              threadSnooze: true,
+                              threadPinning: true,
+                              threadPinReorder: true,
+                              threadTitleRegeneration: true,
+                            },
                           },
                         },
-                      },
-                    ]),
+                      ]),
                   ),
   };
   // Real atoms such as composerDraftsAtom go to a real registry; strings are stubbed state.
@@ -155,7 +159,10 @@ vi.mock("../../state/thread-order", () => ({
   },
 }));
 vi.mock("../../state/threads", () => ({
-  environmentThreadShells: { threadShellsAtom: "thread-shells" },
+  environmentThreadShells: {
+    threadShellsAtom: "thread-shells",
+    liveNavigationThreadShellsAtom: "thread-shells",
+  },
   showLatestThreadRows: () => {
     state.holdingRows = state.heldReplay;
   },
@@ -254,6 +261,7 @@ beforeEach(() => {
   ]);
   state.requests = [];
   state.shells = [];
+  state.unloadedEnvironmentIds = new Set();
   state.dialogs = [];
   state.alerts = [];
   state.afterRequest = undefined;
@@ -855,5 +863,156 @@ describe("bulk thread actions", () => {
 
     actions.confirmDeleteThreads([first]);
     expect(state.dialogs).toHaveLength(2);
+  });
+});
+
+describe("settling a group's main", () => {
+  const group = { id: "group", name: "Group" };
+  const member = (id: string, input: Partial<EnvironmentThreadShell> = {}) =>
+    makeThread({ id: ThreadId.make(id), group, ...input });
+  const sent = () =>
+    state.requests.map(({ action, input }) => `${action}:${input.threadId}`).toSorted();
+  const settled = { settledOverride: "settled" as const };
+
+  it("settles every member and undoes only the threads it changed", async () => {
+    const main = member("main", { role: "main" });
+    const build = member("build", { role: "do" });
+    const done = member("done", { role: "ex", ...settled });
+    state.shells = [main, build, done];
+
+    expect(await useThreadListActions().settleThread(main)).toBe(true);
+    expect(sent()).toEqual(["settle:build", "settle:main"]);
+    const notice = readThreadUndoNotice();
+    expect(notice).toMatchObject({ action: "Settled", count: 2 });
+
+    state.shells = [{ ...main, ...settled }, { ...build, ...settled }, done];
+    state.requests = [];
+    await notice!.undo();
+    expect(sent()).toEqual(["unsettle:build", "unsettle:main"]);
+  });
+
+  it("reopens every settled member", async () => {
+    const main = member("main", { role: "main", ...settled });
+    const build = member("build", { role: "do", ...settled });
+    state.shells = [main, build, member("active", { role: "ex" })];
+
+    expect(await useThreadListActions().unsettleThread(main)).toBe(true);
+    expect(sent()).toEqual(["unsettle:build", "unsettle:main"]);
+  });
+
+  it("leaves the group alone for another member, and expands a selection once", async () => {
+    const main = member("main", { role: "main" });
+    const build = member("build", { role: "do" });
+    state.shells = [main, build];
+
+    await useThreadListActions().settleThread(build);
+    expect(sent()).toEqual(["settle:build"]);
+    state.requests = [];
+
+    expect(await useThreadListActions().settleThreads([main, build])).toBe(2);
+    expect(sent()).toEqual(["settle:build", "settle:main"]);
+  });
+
+  it("snoozes, wakes, pins and unpins the group from main, with one undo", async () => {
+    const actions = useThreadListActions();
+    const main = member("main", { role: "main" });
+    const build = member("build", { role: "do" });
+    state.shells = [build, main];
+
+    expect(await actions.snoozeThread(main, "2099-01-01T09:00:00.000Z")).toBe(true);
+    expect(sent()).toEqual(["snooze:build", "snooze:main"]);
+    const notice = readThreadUndoNotice();
+    expect(notice).toMatchObject({ action: "Snoozed", count: 2 });
+
+    const snoozed = {
+      snoozedUntil: "2099-01-01T09:00:00.000Z",
+      snoozedAt: "2026-09-02T00:00:00.000Z",
+    };
+    state.shells = [
+      { ...build, ...snoozed },
+      { ...main, ...snoozed },
+    ];
+    state.requests = [];
+    await notice!.undo();
+    expect(sent()).toEqual(["unsnooze:build", "unsnooze:main"]);
+    state.requests = [];
+
+    expect(await actions.unsnoozeThread(state.shells[1]!)).toBe(true);
+    expect(sent()).toEqual(["unsnooze:build", "unsnooze:main"]);
+    state.requests = [];
+
+    state.shells = [build, main];
+    expect(await actions.pinThread(main)).toBe(true);
+    const pins = state.requests.toSorted((left, right) =>
+      left.input.orderKey!.localeCompare(right.input.orderKey!),
+    );
+    expect(pins.map(({ input }) => input.threadId)).toEqual(["main", "build"]);
+    state.requests = [];
+
+    const pinned = { pinnedAt: "2026-09-02T00:00:00.000Z" };
+    state.shells = [
+      { ...build, ...pinned, pinOrderKey: "n" },
+      { ...main, ...pinned, pinOrderKey: "m" },
+    ];
+    expect(await actions.unpinThread(state.shells[1]!)).toBe(true);
+    expect(sent()).toEqual(["unpin:build", "unpin:main"]);
+  });
+
+  it.each([
+    {
+      name: "settle without permission",
+      act: (main: EnvironmentThreadShell) => useThreadListActions().settleThread(main),
+      title: "Could not settle thread",
+    },
+    {
+      name: "pin without permission",
+      act: (main: EnvironmentThreadShell) => useThreadListActions().pinThread(main),
+      title: "Could not pin thread",
+    },
+    {
+      name: "move to Pinned without permission",
+      act: (main: EnvironmentThreadShell) =>
+        useThreadListActions().moveThread(main, {
+          section: "pinned",
+          targetId: null,
+          placement: "before",
+        }),
+      title: "Could not pin thread",
+    },
+    {
+      name: "snooze with an unloaded config",
+      act: (main: EnvironmentThreadShell) =>
+        useThreadListActions().snoozeThread(main, "2099-01-01T09:00:00.000Z"),
+      title: "Could not snooze group",
+      unloaded: true,
+    },
+  ])("sends nothing for the group: $name", async ({ act, title, unloaded }) => {
+    const main = member("main", { role: "main" });
+    const remote = member("remote", { role: "do", environmentId: otherEnvironmentId });
+    state.shells = [main, remote];
+    if (unloaded) {
+      state.scopes.get(otherEnvironmentId)!.add(AuthOrchestrationOperateScope);
+      state.unloadedEnvironmentIds.add(otherEnvironmentId);
+    }
+
+    expect(await act(main)).toBe(false);
+    expect(state.requests).toEqual([]);
+    expect(state.alerts.map((alert) => alert.title)).toEqual([title]);
+    expect(readThreadUndoNotice()).toBeNull();
+  });
+
+  it("snoozes nothing when a member cannot be snoozed, and names it", async () => {
+    const main = member("main", { role: "main" });
+    const build = member("build", { role: "do", title: "Build", hasPendingApprovals: true });
+    state.shells = [main, build];
+
+    expect(await useThreadListActions().snoozeThread(main, "2099-01-01T09:00:00.000Z")).toBe(false);
+    expect(state.requests).toEqual([]);
+    expect(state.alerts).toEqual([
+      expect.objectContaining({
+        title: "Could not snooze group",
+        message: expect.stringContaining("Build: "),
+      }),
+    ]);
   });
 });
