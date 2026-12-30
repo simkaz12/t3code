@@ -2279,7 +2279,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ) {
       return false;
     }
-    const next = replaceTextRange(promptRef.current, rangeStart, rangeEnd, replacement);
+    let next = replaceTextRange(promptRef.current, rangeStart, rangeEnd, replacement);
+    let focusEditor = options?.focusEditorAfterReplace !== false;
+    if (options?.citationComment) {
+      const opensComment = composerEditorRef.current?.requestCitationComment({
+        previousValue: currentText,
+        value: next.text,
+        citationStart: options.citationComment.start,
+        sourceAnchor: options.citationComment.sourceAnchor,
+        insertedSpaces: options.citationComment.insertedSpaces,
+      });
+      const { typedText } = options.citationComment.sourceAnchor;
+      if (opensComment === false && typedText) {
+        next = replaceTextRange(currentText, rangeStart, rangeEnd, `${replacement}${typedText}`);
+        focusEditor = true;
+      }
+    }
     const selection = options?.selectionAfterReplace;
     const nextCursor = collapseExpandedComposerCursor(
       next.text,
@@ -2290,15 +2305,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selection?.start ??
       expandCollapsedComposerCursor(next.text, nextCursor, isLiteralPendingAnswer);
     if (selection) composerEditorRef.current?.requestSelectionRange(next.text, selection);
-    if (options?.citationComment) {
-      composerEditorRef.current?.requestCitationComment({
-        previousValue: currentText,
-        value: next.text,
-        citationStart: options.citationComment.start,
-        sourceAnchor: options.citationComment.sourceAnchor,
-        insertedSpaces: options.citationComment.insertedSpaces,
-      });
-    }
     promptRef.current = next.text;
     pendingPromptCursorRef.current = {
       targetKey: attachmentTargetKeyRef.current,
@@ -2322,7 +2328,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerTrigger(
       isLiteralPendingAnswer ? null : detectComposerTrigger(next.text, nextExpandedCursor),
     );
-    if (options?.focusEditorAfterReplace !== false) {
+    if (focusEditor) {
       window.requestAnimationFrame(() => {
         if (promptRef.current !== next.text) return;
         composerEditorRef.current?.focusAt(nextCursor);

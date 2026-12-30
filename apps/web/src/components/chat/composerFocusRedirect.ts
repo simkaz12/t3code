@@ -108,23 +108,25 @@ function isKeyClaimedInPath(event: KeyboardEvent): boolean {
     );
 }
 
-export function shouldRedirectInputToComposer(event: Event): boolean {
+/** A layer or maximized-away column holding `source`, the element being typed from, never blocks. */
+export function shouldRedirectInputToComposer(event: Event, source?: Element | null): boolean {
   if (event.defaultPrevented) return false;
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_EDITABLE_SELECTOR)) return false;
   // Never persist or send secret-request typing through the composer.
   if (eventPathContainsSelector(event, SECRET_REQUEST_SELECTOR)) return false;
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_INTERACTIVE_SELECTOR)) return false;
   const doc = eventDocument(event);
-  if (doc.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)) return false;
-  if (doc.querySelector('[data-chat-column-maximized-away="true"]')) return false;
-  return true;
+  const layers = Array.from(doc.querySelectorAll(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR));
+  if (layers.some((layer) => !source || !layer.contains(source))) return false;
+  const away = doc.querySelector('[data-chat-column-maximized-away="true"]');
+  return !away || (!!source && !away.contains(source));
 }
 
-export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
+export function shouldTypeToFocusComposer(event: KeyboardEvent, source?: Element | null): boolean {
   if (event.isComposing || event.keyCode === 229) return false;
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (!/^.$/u.test(event.key)) return false;
-  if (!shouldRedirectInputToComposer(event)) return false;
+  if (!shouldRedirectInputToComposer(event, source)) return false;
   if (isSurfaceLauncherKey(event)) return false;
   if (isPendingUserInputOptionKey(event)) return false;
   if (isKeyClaimedInPath(event)) return false;
