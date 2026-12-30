@@ -56,24 +56,9 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
   };
 }
 
-// Send is optional and both labels are translated. Measure Save before placing it under the click.
-function saveOffset(popup: HTMLElement | null) {
-  const save = popup?.querySelector("[data-citation-save]");
-  if (!popup || !save) return null;
-  const button = save.getBoundingClientRect();
-  const bounds = popup.getBoundingClientRect();
-  return {
-    x: bounds.right - button.left - button.width / 2,
-    y: bounds.bottom - button.top - button.height / 2,
-  };
-}
-
 /** Where the comment popup attaches; its in-view check must use the same rect. */
-function resolveCommentAnchorRect({ source, range, clickedAt }: AssistantCitationSourceAnchor) {
+function resolveCommentAnchorRect({ source, range }: AssistantCitationSourceAnchor) {
   const bounds = source.getBoundingClientRect();
-  if (clickedAt) {
-    return new DOMRect(bounds.left + clickedAt.x, bounds.top + clickedAt.y, 0, 0);
-  }
   const rects = range.getClientRects();
   const rect = rects.item(rects.length - 1) ?? range.getBoundingClientRect();
   // Code blocks and tables scroll sideways inside the message, so the cited
@@ -306,11 +291,7 @@ export function AssistantCitationChip({
   }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
   const popupAnchor = activeSourceAnchor
     ? {
-        // Cite can sit in the margin outside the clipped text column. Use the column itself
-        // so only its ancestors clip the click point and timeline scrolls still move the popup.
-        contextElement: activeSourceAnchor.clickedAt
-          ? (activeSourceAnchor.source.closest("[data-timeline-root]") ?? activeSourceAnchor.source)
-          : activeSourceAnchor.source,
+        contextElement: activeSourceAnchor.source,
         getBoundingClientRect: () => resolveCommentAnchorRect(activeSourceAnchor),
       }
     : undefined;
@@ -358,23 +339,15 @@ export function AssistantCitationChip({
               // The editor stays mounted while its voice setup dialog replaces the popover.
               keepMounted
               {...composerFloatingLayerProps}
-              side={activeSourceAnchor && !activeSourceAnchor.clickedAt ? "bottom" : "top"}
-              align="end"
+              side={activeSourceAnchor ? "bottom" : "top"}
+              align={activeSourceAnchor ? "start" : "end"}
               alignOffset={
-                activeSourceAnchor?.clickedAt
-                  ? () => -(saveOffset(commentPopupRef.current)?.x ?? 0)
-                  : undefined
-              }
-              sideOffset={
-                activeSourceAnchor?.clickedAt
-                  ? ({ side, positioner }) => {
-                      const offset = saveOffset(commentPopupRef.current);
-                      if (!offset || side !== "top") return 4;
-                      // If the popup would shift sideways, keep the entire row clear of the pointer.
-                      const right = resolveCommentAnchorRect(activeSourceAnchor).right + offset.x;
-                      return right > view.innerWidth - 8 || right - positioner.width < 8
-                        ? 4
-                        : -offset.y;
+                activeSourceAnchor
+                  ? ({ positioner }) => {
+                      const { source } = activeSourceAnchor;
+                      const { left } = resolveCommentAnchorRect(activeSourceAnchor);
+                      const room = source.getBoundingClientRect().right - left;
+                      return Math.min(0, room - positioner.width);
                     }
                   : undefined
               }
@@ -386,6 +359,10 @@ export function AssistantCitationChip({
                   input.setSelectionRange(input.value.length, input.value.length);
                   // Moving the caret doesn't scroll a long comment to it.
                   input.scrollTop = input.scrollHeight;
+                }
+                const typed = sourceAnchor?.typedText;
+                if (typed && !citation.comment && draftCommentRef.current === null) {
+                  editorRef.current?.type(typed);
                 }
                 return false;
               }}

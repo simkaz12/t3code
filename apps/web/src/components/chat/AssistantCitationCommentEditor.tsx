@@ -31,6 +31,7 @@ import { ComposerDictationLevel } from "./ComposerSpeechButton";
 export type AssistantCitationCommentEditorHandle = {
   /** False when nothing is being dictated; otherwise `settle` gets the comment once it is transcribed. */
   finish: (settle: (comment: string) => void) => boolean;
+  type: (text: string) => void;
   /** Cancels any active dictation when the popover itself is dismissed via Escape. */
   cancelDictation: () => void;
   /** True when the comment has unsaved changes, after asking whether to discard them. */
@@ -135,6 +136,7 @@ export function AssistantCitationCommentEditor({
       });
       return true;
     },
+    type: (text) => updateComment(comment + text),
     cancelDictation: () => speech.cancel(),
     confirmDiscard,
   }));
@@ -265,7 +267,6 @@ export function AssistantCitationCommentEditor({
                   size="xs"
                   disabled={submitDisabled}
                   onPointerDown={(event) => event.preventDefault()}
-                  data-citation-save=""
                   onClick={submit}
                 />
               }

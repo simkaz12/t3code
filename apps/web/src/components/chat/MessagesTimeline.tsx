@@ -279,7 +279,6 @@ interface MessagesTimelineProps {
   ) => boolean;
   onRunAssistantSelection?: (command: string) => boolean;
   getShortcutContext?: (target?: EventTarget | null) => ShortcutMatchContext;
-  onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -426,7 +425,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onCiteAssistantText,
   onRunAssistantSelection,
   getShortcutContext,
-  onAskAssistantTextInSideChat,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -1922,10 +1920,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
-            {(onCiteAssistantText ||
-              onAskAssistantTextInSideChat ||
-              onRunAssistantSelection ||
-              readFromHere) &&
+            {(onCiteAssistantText || onRunAssistantSelection || readFromHere) &&
             citationThreadRef ? (
               <AssistantSelectionToolbar
                 isWorking={isWorking}
@@ -1933,9 +1928,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 threadRef={citationThreadRef}
                 {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
                 {...(getShortcutContext ? { getShortcutContext } : {})}
-                {...(onAskAssistantTextInSideChat
-                  ? { onAskInSideChat: onAskAssistantTextInSideChat }
-                  : {})}
                 {...(readFromHere ? { readFromHere } : {})}
                 {...(onRunAssistantSelection ? { onRun: onRunAssistantSelection } : {})}
               />

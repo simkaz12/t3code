@@ -80,6 +80,7 @@ export function isSelectionRectVisible(rect: SelectionRect, clips: readonly Sele
 export function observeSelectionActions({
   element,
   getActionElement,
+  isActive = () => Boolean(getActionElement?.()),
   restoreAfterScroll = false,
   immediateMultiClick = false,
   onSelection,
@@ -87,6 +88,8 @@ export function observeSelectionActions({
 }: {
   element: HTMLElement;
   getActionElement?: () => HTMLElement | null;
+  /** Whether a selection is being acted on, for callers that can hold one without action UI. */
+  isActive?: () => boolean;
   restoreAfterScroll?: boolean;
   /**
    * Show double- and triple-click selections at once instead of waiting out the multi-click
@@ -153,7 +156,7 @@ export function observeSelectionActions({
     dismissed = true;
     restorable = false;
     if (inside) onDismiss("interaction");
-    else if (getActionElement?.()) onDismiss("cancel");
+    else if (isActive()) onDismiss("cancel");
   };
   const onSelectionStart = (event: PointerEvent) => {
     if (!event.isPrimary) return;
@@ -184,7 +187,7 @@ export function observeSelectionActions({
     if (isActionTarget(event.target) && event.key !== "Escape") return;
     if (event.key === "Escape") {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (getActionElement?.()) {
+      if (isActive()) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -197,7 +200,7 @@ export function observeSelectionActions({
   };
   const onFocusIn = (event: FocusEvent) => {
     if (isActionTarget(event.target)) cancel();
-    else if (!pointerDown && getActionElement?.()) dismiss();
+    else if (!pointerDown && isActive()) dismiss();
   };
   const onScroll = () => {
     cancelPending();

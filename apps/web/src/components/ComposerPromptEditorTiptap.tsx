@@ -206,7 +206,8 @@ export interface ComposerPromptEditorHandle {
   captureAttachmentInsertion: () => ComposerAttachmentInsertion | undefined;
   waitForComposition: (signal: AbortSignal) => Promise<void> | undefined;
   requestSelectionRange: (value: string, range: { start: number; end: number }) => void;
-  requestCitationComment: (request: ComposerCitationCommentRequest) => void;
+  /** False when `value` would not show the citation as a chip, so no comment editor will open. */
+  requestCitationComment: (request: ComposerCitationCommentRequest) => boolean;
   readSnapshot: () => {
     value: string;
     cursor: number;
@@ -2624,16 +2625,29 @@ function ComposerPromptEditorTiptapInner(
       },
       requestCitationComment: (request) => {
         citationRequestRef.current = request;
-        if (!editor) return;
-        const map = serializeEditorDoc(editor.state.doc);
-        if (map.value !== request.value) return;
-        const target = map.runs.find(
-          (run) =>
-            run.kind === "token" &&
-            run.nodeName === "composer-citation" &&
-            run.mdStart === request.citationStart,
+        if (!editor) return true;
+        const findTarget = (map: ReturnType<typeof serializeEditorDoc>) =>
+          map.runs.find(
+            (run) =>
+              run.kind === "token" &&
+              run.nodeName === "composer-citation" &&
+              run.mdStart === request.citationStart,
+          );
+        const nextDoc = editor.schema.nodeFromJSON(
+          buildDocJson(request.value, skillLabelFor, {
+            styling: richText,
+            literalText,
+            isKnownModel,
+          }),
         );
-        if (!target) return;
+        if (!findTarget(serializeEditorDoc(nextDoc))) {
+          citationRequestRef.current = null;
+          return false;
+        }
+        const map = serializeEditorDoc(editor.state.doc);
+        if (map.value !== request.value) return true;
+        const target = findTarget(map);
+        if (!target) return true;
         const node = editor.state.doc.nodeAt(target.pmPos);
         const citeKey = (node?.attrs as { citeKey?: string } | undefined)?.citeKey;
         const citation = (node?.attrs as { citation?: AssistantCitation } | undefined)?.citation;
@@ -2646,6 +2660,7 @@ function ComposerPromptEditorTiptapInner(
             voiceIdentity: resolveCitationVoiceIdentityAtRun(map, target, citation),
           });
         }
+        return true;
       },
       readSnapshot,
       isCaretOnVisualEdge: (edge) => {
@@ -2679,7 +2694,7 @@ function ComposerPromptEditorTiptapInner(
           : edgeRect.bottom - caretRect.bottom < threshold;
       },
     }),
-    [editor, focusAt, literalText, readSnapshot],
+    [editor, focusAt, isKnownModel, literalText, readSnapshot, richText, skillLabelFor],
   );
 
   const handleCopyCut = (event: React.ClipboardEvent, cut: boolean) => {

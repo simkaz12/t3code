@@ -18,8 +18,7 @@ export type AssistantCitationSourceAnchor = {
   source: HTMLElement;
   range: Range;
   viewport: HTMLElement;
-  /** Where Cite was clicked, relative to `source`. */
-  clickedAt?: { x: number; y: number };
+  typedText?: string;
 };
 
 export function findAssistantCitationSourceAnchor(
