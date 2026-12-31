@@ -2112,6 +2112,7 @@ html[data-theme-id="city-783"]
     [data-diff-panel-mode="inline"],
     [data-sidebar-card],
     [data-theme-library-card],
+    [data-row-open],
     .surface-clip.relative
   ) {
   --edge-cut-in: max(0px, calc(var(--edge-cut, 6px) - var(--edge-w, 1px) * 0.586));
@@ -2172,6 +2173,7 @@ html[data-theme-id="city-783"]
     [data-diff-panel-mode="inline"],
     [data-sidebar-card],
     [data-theme-library-card],
+    [data-row-open],
     .surface-clip.relative
   )::after {
   content: "";
@@ -2212,8 +2214,10 @@ html[data-theme-id="city-783"] [data-group-panel="first"]::before {
     var(--edge-cut, 6px) 0,
     calc(100% - var(--edge-cut, 6px)) 0,
     100% var(--edge-cut, 6px),
-    100% 100%,
-    0 100%,
+    calc(100% + 1px) var(--edge-cut, 6px),
+    calc(100% + 1px) calc(100% + 1px),
+    -1px calc(100% + 1px),
+    -1px var(--edge-cut, 6px),
     0 var(--edge-cut, 6px)
   );
   background-image:
@@ -2222,12 +2226,14 @@ html[data-theme-id="city-783"] [data-group-panel="first"]::before {
 
 html[data-theme-id="city-783"] [data-group-panel="last"]::before {
   clip-path: polygon(
-    0 0,
-    100% 0,
+    -1px -1px,
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--edge-cut, 6px)),
     100% calc(100% - var(--edge-cut, 6px)),
     calc(100% - var(--edge-cut, 6px)) 100%,
     var(--edge-cut, 6px) 100%,
-    0 calc(100% - var(--edge-cut, 6px))
+    0 calc(100% - var(--edge-cut, 6px)),
+    -1px calc(100% - var(--edge-cut, 6px))
   );
   background-image:
     linear-gradient(45deg, var(--panel-corner)), linear-gradient(315deg, var(--panel-corner));
@@ -2238,6 +2244,103 @@ html[data-theme-id="city-783"] [data-group-panel="first last"]::before {
   background-image:
     linear-gradient(135deg, var(--panel-corner)), linear-gradient(225deg, var(--panel-corner)),
     linear-gradient(45deg, var(--panel-corner)), linear-gradient(315deg, var(--panel-corner));
+}
+
+html[data-theme-id="city-783"] [data-group-panel]:not([data-group-tint])::before {
+  background-color: transparent;
+}
+
+html[data-theme-id="city-783"] [data-row-open] {
+  --edge-w: 1.5px;
+  --edge-paint: var(--city-edge-focus);
+  --contrast-sidebar-row-active: transparent;
+}
+
+html[data-theme-id="city-783"] [data-row-open]:hover {
+  --contrast-sidebar-row-active: var(--contrast-sidebar-row-hover);
+}
+
+html[data-theme-id="city-783"] [data-row-open][data-testid="sidebar-row-outline"]::after {
+  inset: 1px 6px;
+}
+
+html[data-theme-id="city-783"] [data-row-underline] {
+  display: none;
+}
+
+html[data-theme-id="city-783"]
+  [data-thread-item]
+  [data-row-status]:not([data-row-status="connection"])
+  > svg {
+  display: none;
+}
+
+html[data-theme-id="city-783"]
+  [data-testid="sidebar-row-outline"]
+  span:has(> [data-row-status]:not([data-row-status="connection"])) {
+  margin-left: 0;
+}
+
+html[data-theme-id="city-783"] [data-thread-item] [data-group-status] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-theme-id="city-783"] [data-state-tab]:not([data-state-tab="none"]) {
+  position: absolute;
+  top: 7px;
+  right: 0;
+  bottom: 7px;
+  z-index: 2;
+  display: block;
+  width: 4px;
+  pointer-events: none;
+  clip-path: polygon(0 4px, 100% 0, 100% 100%, 0 calc(100% - 4px));
+}
+
+html[data-theme-id="city-783"] [data-sidebar-card] > [data-state-tab]:not([data-state-tab="none"]) {
+  right: var(--edge-w, 1px);
+}
+
+html[data-theme-id="city-783"] [data-state-tab="working"] {
+  background: repeating-linear-gradient(#4aa3ff 0 7px, transparent 7px 11px);
+}
+
+html[data-theme-id="city-783"] [data-state-tab="waiting"] {
+  background: repeating-linear-gradient(#8a8f98 0 7px, transparent 7px 11px);
+}
+
+html[data-theme-id="city-783"] [data-state-tab="needs"] {
+  background: #e0a43a;
+}
+
+html[data-theme-id="city-783"] [data-state-tab="done"]:not([data-state-tab="none"]) {
+  bottom: auto;
+  height: 16px;
+  background: #23c98b;
+}
+
+html[data-theme-id="city-783"] [data-state-tab="failed"] {
+  background: linear-gradient(#ff6a3d 0 14px, transparent 14px 20px, #ff6a3d 20px);
+}
+
+html[data-theme-id="city-783"] [data-state-tab="snoozed"]:not([data-state-tab="none"]) {
+  width: 3px;
+  border: 1px solid #8a8f98;
+  border-right: 0;
+  clip-path: none;
+}
+
+html[data-theme-id="city-783"] [data-sidebar-row]:has(> [data-state-tab="working"]) {
+  opacity: 1;
+}
+
+html[data-theme-id="city-783"] [data-sidebar-row]:has(> [data-state-tab="snoozed"]) {
+  opacity: 0.55;
 }
 
 html[data-theme-id="city-783"] [data-slot="composer-host"] {

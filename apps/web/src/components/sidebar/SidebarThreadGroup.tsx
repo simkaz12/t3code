@@ -1,6 +1,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  groupDisplayMembers,
   groupSummary,
   isSameThread,
   threadGroupPinnable,
@@ -13,7 +14,12 @@ import {
   canSnooze,
   hasQueuedTurnStart,
   QUEUED_TURN_START_GRACE_MS,
+  threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  mostUrgentStateTab,
+  type ThreadStateTab,
+} from "@t3tools/client-runtime/state/thread-status";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -57,6 +63,7 @@ import {
   SIDEBAR_SORTABLE_DRAG_ENABLED,
   SidebarThreadRow,
   SnoozeWakeLabel,
+  resolveSidebarStateTab,
   type SortableThreadRow,
   TopStatusIcon,
   resolveThreadStatusPresentation,
@@ -81,8 +88,11 @@ type Thread = EnvironmentThreadShell;
 export interface SidebarOutline {
   readonly id: string;
   readonly group: ThreadGroup;
-  /** The listed members, main first when the group has one. */
+  /** The listed members, main first when the group has one. Order keys are written in this order. */
   readonly members: readonly Thread[];
+  readonly shown: readonly Thread[];
+  readonly minimisedKeys: ReadonlySet<string>;
+  readonly stateTab: ThreadStateTab | undefined;
   /** The member the section lists first, where the outline starts in the list. */
   readonly first: Thread;
   readonly mainKey: string | null;
@@ -127,6 +137,7 @@ function sidebarOutlines(
   activeKey: string | null,
   loadedThreads: readonly Thread[],
   groupMains: ThreadGroupMains,
+  city: CityRows | null,
 ) {
   const result = new Map<string, SidebarOutline>();
   // A group's icon lives on its members; the first that has one shows in every section.
@@ -146,17 +157,43 @@ function sidebarOutlines(
       const id = `group:${section}:${groupId}`;
       const group = members[0]!.group!;
       const icon = groupIcons.get(groupId);
+      const mainKey = main ? threadKeyOf(main) : null;
+      const collapsed = toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section);
+
+      const tabOf =
+        city &&
+        ((thread: Thread) =>
+          resolveSidebarStateTab(
+            thread,
+            lastVisitedIn(city.visits)(thread),
+            threadWokeAt(thread, { now: city.now }),
+            section,
+          ));
+      const rows = tabOf
+        ? groupDisplayMembers(members, {
+            keyOf: threadKeyOf,
+            mainKey,
+            openKey: activeKey,
+            tabOf,
+          })
+        : null;
+
       const outline = {
         id,
         group: icon ? { ...group, icon } : group,
         section,
         members,
+        shown: rows ? rows.map((row) => row.member) : members,
+        minimisedKeys: new Set(
+          rows?.filter((row) => row.minimised).map((row) => threadKeyOf(row.member)),
+        ),
+        stateTab: tabOf && collapsed ? mostUrgentStateTab(members.map(tabOf)) : undefined,
         first: listed[0]!,
-        mainKey: main ? threadKeyOf(main) : null,
+        mainKey,
         mixedEnvironments: new Set(members.map((t) => t.environmentId)).size > 1,
         partial: section === "settled" && loadedMembers.length > members.length,
         active: activeKey !== null && keys.includes(activeKey),
-        collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
+        collapsed,
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -166,6 +203,24 @@ function sidebarOutlines(
     }
   }
   return result;
+}
+
+interface CityRows {
+  readonly visits: Readonly<Record<string, string>>;
+  readonly now: string;
+}
+
+function inShownOrder(keys: readonly string[], outlines: ReadonlyMap<string, SidebarOutline>) {
+  const listed = new Set(keys);
+  const placed = new Set<SidebarOutline>();
+
+  return keys.flatMap((key) => {
+    const outline = outlines.get(key);
+    if (!outline) return [key];
+    if (placed.has(outline)) return [];
+    placed.add(outline);
+    return outline.shown.map(threadKeyOf).filter((member) => listed.has(member));
+  });
 }
 
 const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
@@ -186,8 +241,10 @@ export function useSidebarOutlines(input: {
   /** Every loaded thread, so a heading finds its group's icon in a closed section. */
   readonly loadedThreads: readonly Thread[];
   readonly groupMains: ThreadGroupMains;
+  readonly cityVisits: Readonly<Record<string, string>> | null;
+  readonly cityNow: string | null;
 }) {
-  const { routeKey, threadKeys } = input;
+  const { routeKey, threadKeys, cityVisits, cityNow } = input;
   const [stored, setStored] = useLocalStorage(
     COLLAPSED_GROUPS_KEY,
     NO_COLLAPSED_GROUPS,
@@ -208,7 +265,13 @@ export function useSidebarOutlines(input: {
     routeKey,
     input.loadedThreads,
     input.groupMains,
+    cityVisits && cityNow !== null ? { visits: cityVisits, now: cityNow } : null,
   );
+  // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
+  const listedKeys = threadKeys.filter((key) => {
+    const outline = outlines.get(key);
+    return key === routeKey || key === outline?.mainKey || !outline?.collapsed;
+  });
   return {
     /** By thread key. */
     outlines,
@@ -219,11 +282,7 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
-    // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
-    orderedThreadKeys: threadKeys.filter((key) => {
-      const outline = outlines.get(key);
-      return key === routeKey || key === outline?.mainKey || !outline?.collapsed;
-    }),
+    orderedThreadKeys: cityVisits ? inShownOrder(listedKeys, outlines) : listedKeys,
   };
 }
 
@@ -282,7 +341,14 @@ export function SidebarThreadGroupMainRow(
     <SidebarThreadRow
       {...rowProps}
       thread={thread}
-      groupHeading={{ id, collapsed, summary, partial, onToggle: toggle }}
+      groupHeading={{
+        id,
+        collapsed,
+        summary,
+        stateTab: outline.stateTab,
+        partial,
+        onToggle: toggle,
+      }}
       sortable={{
         listeners,
         setNodeRef,

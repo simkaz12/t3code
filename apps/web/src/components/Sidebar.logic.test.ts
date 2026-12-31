@@ -21,6 +21,7 @@ import {
   resolveSidebarSweepKeys,
   resolveThreadStatusPill,
   resolveSidebarDropTarget,
+  resolveSidebarSavedDrop,
   sidebarMarkerId,
   planSidebarGroupMove,
   planSidebarThreadDrop,
@@ -1464,5 +1465,101 @@ describe("applySidebarThreadDrop", () => {
         (thread) => thread.id,
       ),
     ).toEqual(["b1", "a2"]);
+  });
+});
+
+describe("resolveSidebarSavedDrop", () => {
+  const member = (key: string) => ({
+    kind: "thread" as const,
+    key,
+    section: "active" as const,
+    group: "G",
+  });
+  const marker = (name: "pinned-header" | "pinned-divider" | "settled-header") => ({
+    kind: "marker" as const,
+    marker: name,
+  });
+  const drawn = [
+    marker("pinned-header"),
+    marker("pinned-divider"),
+    {
+      kind: "group" as const,
+      key: "heading",
+      section: "active" as const,
+      group: "G",
+      main: "main",
+    },
+    { ...member("main"), hidden: true as const },
+    member("busy"),
+    member("idle"),
+    { kind: "thread" as const, key: "loose", section: "active" as const },
+    marker("settled-header"),
+  ];
+  const drop = (activeKey: string, overId: string) =>
+    resolveSidebarSavedDrop({
+      items: drawn,
+      savedKeysOf: () => ["main", "idle", "busy"],
+      activeKey,
+      overId,
+    });
+
+  it("bounds a drop by the saved neighbours of the slot it lands in", () => {
+    expect(drop("loose", "busy")).toMatchObject({
+      group: "G",
+      activeOrder: ["main", "loose", "idle", "busy"],
+      bounds: { before: null, after: "idle" },
+    });
+  });
+
+  it("writes nothing for a drop within the thread's own group", () => {
+    expect(drop("idle", "busy")).toMatchObject({ stays: true, group: "G" });
+  });
+
+  it("lets a member leave over the heading of a group without a main", () => {
+    const pinnedMember = (key: string) => ({ ...member(key), section: "pinned" as const });
+    const target = resolveSidebarSavedDrop({
+      items: [
+        marker("pinned-header"),
+        { kind: "group", key: "heading", section: "pinned", group: "G" },
+        pinnedMember("busy"),
+        pinnedMember("idle"),
+        marker("pinned-divider"),
+        marker("settled-header"),
+      ],
+      savedKeysOf: () => ["idle", "busy"],
+      activeKey: "busy",
+      overId: "heading",
+    });
+    expect(target).toMatchObject({ group: null, pinnedOrder: ["busy", "idle"] });
+  });
+
+  it("drops past a closed group from its open thread's row", () => {
+    const pinnedMember = (key: string) => ({ ...member(key), section: "pinned" as const });
+    const target = resolveSidebarSavedDrop({
+      items: [
+        marker("pinned-header"),
+        { kind: "thread", key: "loose", section: "pinned" },
+        {
+          kind: "group",
+          key: "heading",
+          section: "pinned",
+          group: "G",
+          main: "main",
+          collapsed: true,
+        },
+        { ...pinnedMember("main"), hidden: true },
+        pinnedMember("open"),
+        { ...pinnedMember("idle"), hidden: true },
+        marker("pinned-divider"),
+        marker("settled-header"),
+      ],
+      savedKeysOf: () => ["main", "idle", "open"],
+      activeKey: "loose",
+      overId: "open",
+    });
+    expect(target).toMatchObject({
+      group: null,
+      pinnedOrder: ["main", "idle", "open", "loose"],
+    });
   });
 });

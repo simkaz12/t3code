@@ -2582,6 +2582,105 @@ describe("sidebar thread group rows", () => {
     await expect.poll(order).toEqual(before);
   });
 
+  function useTheme(stack: DisposableStack, themeId: string) {
+    const root = document.documentElement;
+    const previous = root.dataset.themeId;
+    stack.defer(() => {
+      if (previous === undefined) delete root.dataset.themeId;
+      else root.dataset.themeId = previous;
+    });
+    root.dataset.themeId = themeId;
+  }
+
+  const mixed = () => [
+    member("lead", "user"),
+    member("idle", "agent"),
+    { ...member("work", "agent"), hasPendingUserInput: true },
+  ];
+
+  it.each([
+    { theme: "city-783", order: ["lead", "work", "idle"], minimised: ["idle"] },
+    { theme: "t3-chat", order: ["lead", "idle", "work"], minimised: [] },
+  ])("in $theme draws $order", async ({ theme, order, minimised }) => {
+    using stack = new DisposableStack();
+    useTheme(stack, theme);
+    const screen = await renderGroup(stack, mixed());
+    const rows = () => [...screen.container.querySelectorAll<HTMLElement>("li[data-thread-item]")];
+    const title = (row: HTMLElement) => row.dataset.threadItem!.split(":").at(-1)!;
+
+    await expect.poll(() => rows().map(title)).toEqual(order);
+    expect(rows().map((row) => row.dataset.groupPanel)).toEqual(["first", "middle", "last"]);
+    expect(
+      rows()
+        .filter((row) => row.querySelector("[data-minimised]"))
+        .map(title),
+    ).toEqual(minimised);
+  });
+
+  it("writes no key from the drawn order in City 783", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    useTheme(stack, "city-783");
+    const threads = [
+      { ...member("lead", "user"), ...pinnedState("b") },
+      { ...member("idle", "agent"), ...pinnedState("c") },
+      { ...member("busy", "agent"), ...pinnedState("x"), hasPendingUserInput: true },
+      pinned("loose", "z"),
+    ];
+    const { screen, inputs } = await renderSettleGroup(stack, threads);
+
+    await dragRow(screen, "idle", rowSelector("busy"));
+    expect(inputs("reorderPin")).toEqual([]);
+
+    await dragRow(screen, "loose", rowSelector("busy"));
+    await expect.poll(() => inputs("reorderPin")).toHaveLength(1);
+    const { threadId, orderKey } = inputs("reorderPin")[0]!;
+    expect(threadId).toBe("loose");
+    expect(orderKey! < "c").toBe(true);
+  });
+
+  it("moves the rows below a helper that shrinks in place in City 783", async () => {
+    using stack = new DisposableStack();
+    useAppStyles(stack);
+    useTheme(stack, "city-783");
+    const threads = (needsInput: boolean) => [
+      member("lead", "user"),
+      { ...member("helper", "agent"), hasPendingUserInput: needsInput },
+      { ...member("below", "user"), group: null },
+    ];
+    const screen = await renderGroup(stack, threads(true));
+    const row = (title: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-thread-item$=":${title}"]`)!;
+    await expect.poll(() => row("below")).not.toBeNull();
+    const animate = vi.spyOn(Element.prototype, "animate");
+    stack.defer(() => animate.mockRestore());
+
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads(false));
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: "shrink" }} />
+      </SidebarProvider>,
+    );
+
+    await expect.poll(() => row("helper").querySelector("[data-minimised]")).not.toBeNull();
+    expect(animate.mock.contexts).toContain(row("below"));
+  });
+
+  it("gives a closed group's main one tab for all members", async () => {
+    using stack = new DisposableStack();
+    useTheme(stack, "city-783");
+    const screen = await renderGroup(stack, mixed());
+    const tab = () =>
+      screen.container
+        .querySelector('[data-thread-item$=":lead"] [data-state-tab]')
+        ?.getAttribute("data-state-tab");
+    await expect.poll(tab).toBe("none");
+
+    await userEvent.click(screen.getByRole("button", { name: "Collapse group" }));
+
+    await expect.poll(tab).toBe("needs");
+  });
+
   it("closes from main's chevron without opening it, then counts and sums the others", async () => {
     using stack = new DisposableStack();
     const screen = await renderGroup(stack, [
