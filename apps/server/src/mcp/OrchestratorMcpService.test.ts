@@ -61,6 +61,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ThreadAsks from "../orchestration-v2/ThreadAsks.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -4595,6 +4596,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
     ...liveThreadShell(ThreadId.make(id)),
     projectId: ProjectId.make(projectId),
     status: "completed",
+    ...(id === "thread:a-snoozed" ? { role: "do" as const } : {}),
     snoozedUntil: snoozed ? DateTime.makeUnsafe("2099-01-01T00:00:00Z") : null,
     pinnedAt: pinned ? DateTime.makeUnsafe("2026-01-01T00:00:00Z") : null,
     blockedOnThreadWait: waiting,
@@ -4695,12 +4697,19 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
   it.effect("lists snoozed threads across every project with allProjects", () =>
     Effect.gen(function* () {
       const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
-      const listed = yield* mcp.listThreads(client, {
-        allProjects: true,
-        projectId: ProjectId.make("project:a"),
-        snoozed: true,
-      });
+      const listed = yield* mcp.listThreads(
+        { ...client, threadGroups: true },
+        {
+          allProjects: true,
+          projectId: ProjectId.make("project:a"),
+          snoozed: true,
+        },
+      );
       assert.equal(listed.projectId, null);
+      assert.deepStrictEqual(
+        listed.threads.map((thread) => thread.role),
+        ["do", undefined],
+      );
       assert.deepStrictEqual(
         listed.threads.map((thread) => [thread.threadId, thread.projectId]),
         [
@@ -5112,6 +5121,164 @@ describe("OrchestratorMcpService thread stop", () => {
       }),
   );
 
+  it.effect(
+    "t3_thread_send opens one ask per message to a top-level thread, and a retry never reopens it",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("mcp-thread-send-ask");
+        const layerTest = layerIsolatedMcpEnvironment({
+          name: "mcp-thread-send-ask",
+          adapters: [liveAdapter(cwd)],
+        });
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const threadAsks = yield* ThreadAsks.ThreadAsks;
+          const askerId = ThreadId.make("thread:mcp-ask-asker");
+          const askedId = ThreadId.make("thread:mcp-ask-asked");
+          const scopeOf = (id: ThreadId): McpInvocationScope => ({
+            ...client,
+            requestNamespace: `provider-session:${id}`,
+            thread: {
+              threadId: id,
+              providerSessionId: `provider-session:${id}`,
+              providerInstanceId: instanceId,
+            },
+            client: undefined,
+          });
+          const activeRunOf = (id: ThreadId) =>
+            orchestrator
+              .getThreadProjection(id)
+              .pipe(
+                Effect.map(
+                  (projection) => ThreadManagementService.latestActiveRun(projection)?.id ?? null,
+                ),
+              );
+          for (const id of [askerId, askedId]) {
+            yield* orchestrator.dispatch({
+              type: "thread.create",
+              commandId: CommandId.make(`create:${id}`),
+              threadId: id,
+              projectId: ProjectId.make("project:mcp-ask"),
+              title: id,
+              modelSelection,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: cwd,
+              createdBy: "user",
+              creationSource: "web",
+            });
+          }
+          const running = yield* orchestrator.streamDomainEvents.pipe(
+            Stream.filter(
+              (event) =>
+                event.type === "provider-turn.updated" && event.payload.status === "running",
+            ),
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkScoped,
+          );
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("start-asker"),
+            threadId: askerId,
+            messageId: MessageId.make("message:start-asker"),
+            text: "work",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* worker.drain();
+          yield* Fiber.join(running);
+
+          const ask = {
+            threadId: askedId,
+            message: "Review this",
+            mode: "queue" as const,
+            clientRequestId: "ask",
+            notifyOnCompletion: true,
+          };
+          const fromClient = yield* service.sendToThread(client, {
+            ...ask,
+            clientRequestId: "from-client",
+          });
+          const toSelf = yield* service.sendToThread(scopeOf(askerId), {
+            ...ask,
+            threadId: askerId,
+            clientRequestId: "to-self",
+          });
+          assert.isUndefined(fromClient.completionNotice);
+          assert.isUndefined(toSelf.completionNotice);
+          assert.deepEqual(yield* threadAsks.listOpen, []);
+
+          const asked = yield* service.sendToThread(scopeOf(askerId), ask);
+          yield* worker.drain();
+          assert.equal(asked.completionNotice, "owed");
+
+          const askedRunId = yield* activeRunOf(askedId);
+          const reply = yield* service.sendToThread(scopeOf(askedId), {
+            threadId: askerId,
+            message: "A question back",
+            mode: "queue",
+            notifyOnCompletion: true,
+          });
+          assert.equal(reply.completionNotice, "refused_waiting_on_you");
+          const [open, ...others] = yield* threadAsks.listOpen;
+          assert.deepEqual(others, []);
+          assert.deepEqual(
+            [open?.askerThreadId, open?.askedThreadId, open?.messageId, open?.answeredRunId],
+            [askerId, askedId, asked.messageId, askedRunId],
+          );
+
+          const refOf = (sent: { readonly messageId: string }) => ({
+            asker: askerId,
+            asked: askedId,
+            messageId: MessageId.make(sent.messageId),
+          });
+          const openMessages = threadAsks.listOpen.pipe(
+            Effect.map((rows) => rows.map((row) => row.messageId)),
+          );
+          yield* threadAsks.close(refOf(asked));
+          const afterAnswer = yield* service.sendToThread(scopeOf(askerId), ask);
+          assert.deepEqual(yield* openMessages, []);
+          assert.isUndefined(afterAnswer.completionNotice);
+
+          yield* TestClock.adjust("1 second");
+          const newer = yield* service.sendToThread(scopeOf(askerId), {
+            ...ask,
+            message: "Review it again",
+            clientRequestId: "newer-ask",
+          });
+          const besideNewer = yield* service.sendToThread(scopeOf(askerId), ask);
+          assert.equal(besideNewer.completionNotice, "owed");
+          assert.deepEqual(yield* openMessages, [refOf(newer).messageId]);
+
+          yield* threadAsks.markDelivered(refOf(newer));
+          const afterNotice = yield* service.sendToThread(scopeOf(askerId), ask);
+          assert.isUndefined(afterNotice.completionNotice);
+          assert.deepEqual(yield* openMessages, []);
+
+          yield* TestClock.adjust("1 second");
+          const unrecorded = {
+            threadId: askedId,
+            message: "One more",
+            mode: "queue" as const,
+            clientRequestId: "never-recorded",
+          };
+          yield* service.sendToThread(scopeOf(askerId), unrecorded);
+          const recovered = yield* service.sendToThread(scopeOf(askerId), {
+            ...unrecorded,
+            notifyOnCompletion: true,
+          });
+          assert.equal(recovered.completionNotice, "owed");
+          assert.deepEqual(yield* openMessages, [refOf(recovered).messageId]);
+        }).pipe(Effect.provide(layerTest));
+      }),
+  );
+
   it.effect("t3_thread_send refuses a different message under a clientRequestId already used", () =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("mcp-thread-send-reused-key");
@@ -5401,9 +5568,13 @@ describe("OrchestratorMcpService thread stop", () => {
             message: "Also check the logs",
             mode: "queue",
             clientRequestId: "queue-follow-up",
+            notifyOnCompletion: true,
           });
           yield* worker.drain();
           assert.equal(sent.status, "queued");
+          assert.isUndefined(sent.completionNotice);
+          const threadAsks = yield* ThreadAsks.ThreadAsks;
+          assert.deepEqual(yield* threadAsks.openByAsked(childThreadId), []);
           const cancelled = yield* service.cancelTask(owner, {
             taskId: task.id,
             clientRequestId: "cancel-task",

@@ -6,6 +6,7 @@ import {
   EnvironmentId,
   EventId,
   ProjectId,
+  MessageId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
@@ -14,13 +15,17 @@ import {
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ServerProvider,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
+import * as ThreadAsks from "../../../orchestration-v2/ThreadAsks.ts";
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
@@ -57,6 +62,8 @@ const clientLaunchHarness = (input: {
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
   readonly refusedByCeiling?: true;
+  readonly withRun?: boolean;
+  readonly waited?: Array<ThreadId>;
   /** A thread making the call, instead of a client. */
   readonly callerThread?: OrchestrationV2ThreadShell;
   readonly isScratchProject?: (projectId: ProjectId) => boolean;
@@ -133,6 +140,10 @@ const clientLaunchHarness = (input: {
     Effect.map(ThreadManagement.ThreadManagementService, (real) =>
       ThreadManagement.ThreadManagementService.of({
         ...real,
+        waitForThread: (wait) => {
+          input.waited?.push(wait.threadId);
+          return real.waitForThread(wait);
+        },
         // A thread exists once a launch started it.
         getThreadShell: (threadId) => {
           if (threadId === input.callerThread?.id) return Effect.succeed(input.callerThread);
@@ -178,17 +189,23 @@ const clientLaunchHarness = (input: {
             );
           }
           const launchedThreadId = launch.threadId ?? ThreadId.make("thread:launched");
+          const idle = idleThreadProjection({
+            ...liveThreadShell(launchedThreadId, {
+              runtimeMode: launch.runtimeMode,
+              interactionMode: launch.interactionMode,
+            }),
+            projectId: launch.projectId,
+            title: launch.title,
+            modelSelection: launch.modelSelection ?? modelSelection,
+          });
+          const run = {
+            id: RunId.make("run:launched"),
+            userMessageId: launch.initialMessage?.messageId,
+            status: "queued",
+          } as OrchestrationV2Run;
           return Effect.succeed({
             threadId: launchedThreadId,
-            projection: idleThreadProjection({
-              ...liveThreadShell(launchedThreadId, {
-                runtimeMode: launch.runtimeMode,
-                interactionMode: launch.interactionMode,
-              }),
-              projectId: launch.projectId,
-              title: launch.title,
-              modelSelection: launch.modelSelection ?? modelSelection,
-            }),
+            projection: input.withRun === true ? { ...idle, runs: [run] } : idle,
             resumed: false,
           });
         },
@@ -246,6 +263,7 @@ const clientLaunchHarness = (input: {
     layerWrappedProjects,
     layerWrappedManagedFolders,
     layerWrappedImport,
+    ThreadAsks.layer.pipe(Layer.provide(layerSupport)),
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId,
       requestNamespace: "client:session-1",
@@ -544,6 +562,59 @@ it.effect("a worker launched by a thread starts with that thread's tool override
 
       expect(launched[0]?.role).toBe("ex");
       expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+    }),
+  ),
+);
+
+it.effect("a thread's launch with notifyOnCompletion records an ask", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const waited: Array<ThreadId> = [];
+      const callerId = ThreadId.make("thread:bot");
+      const { projectId, modelSelection, built, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        waited,
+        withRun: true,
+        callerThread: {
+          ...liveThreadShell(callerId, {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            activeRunId: RunId.make("run:bot"),
+          }),
+          projectId: ProjectId.make("project:client-target"),
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-opus",
+          },
+        },
+      });
+      const launch = { projectId, title: "Worker", modelSelection, message: "Build it" };
+
+      yield* call("t3_thread_launch", launch);
+      const threadAsks = Context.get(built, ThreadAsks.ThreadAsks);
+      expect(yield* threadAsks.listOpen).toEqual([]);
+
+      const asking = { ...launch, notifyOnCompletion: true, clientRequestId: "launch-once" };
+      yield* call("t3_thread_launch", asking);
+      yield* TestClock.adjust("1 second");
+      expect(yield* threadAsks.listOpen).toMatchObject([
+        {
+          askerThreadId: callerId,
+          askedThreadId: launched[1]?.threadId,
+          messageId: launched[1]?.initialMessage?.messageId,
+        },
+      ]);
+      expect(waited).toEqual([]);
+
+      const newer = MessageId.make("message:newer-ask");
+      const asked = launched[1]!.threadId!;
+      yield* threadAsks.open({ asker: callerId, asked, messageId: newer });
+      yield* call("t3_thread_launch", asking);
+      expect(launched[2]?.threadId).toBe(asked);
+      expect(yield* threadAsks.listOpen).toMatchObject([{ messageId: newer }]);
     }),
   ),
 );

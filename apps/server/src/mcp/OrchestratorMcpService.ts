@@ -127,6 +127,7 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import * as ThreadAsks from "../orchestration-v2/ThreadAsks.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
@@ -1126,6 +1127,7 @@ function listItemFromShell(
     ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...(scope.threadGroups === true && shell.role ? { role: shell.role } : {}),
     ...threadBackgroundWork(shell),
     waitingForInput: shell.pendingRuntimeRequest !== null,
     parentThreadId: shell.lineage.parentThreadId,
@@ -1233,12 +1235,32 @@ function threadDetail(
     ...threadSnooze(shell, nowMs),
     ...(shell.pinnedAt != null ? { pinned: true } : {}),
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...(scope.threadGroups === true && shell.role ? { role: shell.role } : {}),
     ...(backgroundWork.blockedOnThreadWait ? { blockedOnThreadWait: true } : {}),
     ...(pendingBackgroundTasks.length === 0 ? {} : { pendingBackgroundTasks }),
     createdAt: DateTime.formatIso(projection.thread.createdAt),
     updatedAt: DateTime.formatIso(projection.thread.updatedAt),
   };
 }
+
+export const openThreadAsk = Effect.fn("mcp.openThreadAsk")(function* (
+  threadAsks: ThreadAsks.ThreadAsks["Service"],
+  ask: ThreadAsks.ThreadAskRef,
+  replay?: { readonly sentAt?: DateTime.Utc | undefined },
+) {
+  const row = yield* threadAsks.find(ask);
+  if (row !== undefined && replay !== undefined) {
+    const sentSinceOpened =
+      row.messageId !== ask.messageId &&
+      replay.sentAt !== undefined &&
+      DateTime.toEpochMillis(replay.sentAt) > Date.parse(row.openedAt);
+
+    if (!sentSinceOpened) return row.state === "open" ? ("owed" as const) : undefined;
+  }
+
+  const opened = yield* threadAsks.open(ask);
+  return opened === "opened" ? ("owed" as const) : opened;
+});
 
 function runExecutedModel(
   projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
@@ -1628,6 +1650,7 @@ const make = Effect.gen(function* () {
     return selection;
   });
   const secretRequests = yield* SecretRequests.SecretRequests;
+  const threadAsks = yield* ThreadAsks.ThreadAsks;
 
   const requireCapability = (scope: McpInvocationScope) =>
     scope.capabilities.has("orchestration")
@@ -2754,6 +2777,47 @@ const make = Effect.gen(function* () {
     }
     yield* requireScheduledTaskWithinLimits(task, limits);
     return task;
+  });
+
+  const trackThreadAsk = Effect.fn("OrchestratorMcpService.trackThreadAsk")(function* (input: {
+    readonly parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined;
+    readonly target: OrchestrationV2ThreadProjection["thread"];
+    readonly messageId: MessageId;
+    readonly replayed: boolean;
+    readonly wantsNotice: boolean;
+  }) {
+    const { parent, target } = input;
+    if (parent === undefined || parent.thread.id === target.id) return undefined;
+
+    const activeRun = ThreadManagementService.latestActiveRun(parent);
+    if (activeRun !== undefined && !input.replayed) {
+      yield* threadAsks
+        .stampAnswer({ from: parent.thread.id, to: target.id, runId: activeRun.id })
+        .pipe(Effect.ignoreCause({ log: true }));
+    }
+
+    const topLevel = target.lineage.parentThreadId === null && target.delegatedFrom == null;
+    if (!input.wantsNotice || !topLevel) return undefined;
+
+    const openAsk = Effect.gen(function* () {
+      const ask = { asker: parent.thread.id, asked: target.id, messageId: input.messageId };
+      if (!input.replayed) return yield* openThreadAsk(threadAsks, ask);
+
+      const { messages } = yield* threadManagement.getThreadRecords(target.id, ["messages"], {
+        messageIds: [input.messageId],
+      });
+      const sentAt = messages.find((message) => message.id === input.messageId)?.createdAt;
+      return yield* openThreadAsk(threadAsks, ask, { sentAt });
+    });
+
+    return yield* openAsk.pipe(
+      Effect.mapError(() =>
+        failure(
+          "orchestration_error",
+          `The message was sent to thread ${target.id}, but no completion notice was recorded. Do not send it again; follow the thread with t3_thread_wait.`,
+        ),
+      ),
+    );
   });
 
   return OrchestratorMcpService.of({
@@ -4336,11 +4400,19 @@ const make = Effect.gen(function* () {
           `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
         );
       }
+      const completionNotice = yield* trackThreadAsk({
+        parent,
+        target: target.thread,
+        messageId,
+        replayed: result.dispatch.replayed === true,
+        wantsNotice: input.notifyOnCompletion === true,
+      });
       return {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
         messageId,
         runId: result.run.id,
+        ...(completionNotice === undefined ? {} : { completionNotice }),
         ...(result.run.delegatedTaskId === undefined ? {} : { taskId: result.run.delegatedTaskId }),
         status: result.run.status,
         delivery: result.delivery,
@@ -4572,4 +4644,5 @@ export const layer: Layer.Layer<
   | SecretRequests.SecretRequests
   | ServerSettings.ServerSettingsService
   | RemoteDelegation.RemoteDelegation
+  | ThreadAsks.ThreadAsks
 > = Layer.effect(OrchestratorMcpService, make);

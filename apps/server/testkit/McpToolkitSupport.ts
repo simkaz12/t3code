@@ -33,6 +33,7 @@ import * as LegacyV1ThreadImporter from "../src/orchestration-v2/legacy/LegacyV1
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../src/orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadAsks from "../src/orchestration-v2/ThreadAsks.ts";
 import * as ThreadImportService from "../src/orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../src/orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../src/orchestration-v2/ThreadManagementService.ts";
@@ -110,6 +111,7 @@ const layerFoundation = Layer.mergeAll(
   ProviderAdapterRegistry.layerFromAdapters([]),
   PendingUploadOwners.layer,
   ThreadSearch.layer,
+  ThreadAsks.layer,
   ThreadImportService.layer,
   SecretResolver.layer,
   Scheduler.layer,

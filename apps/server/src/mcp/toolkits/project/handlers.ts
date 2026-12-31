@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
+import * as ThreadAsks from "../../../orchestration-v2/ThreadAsks.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -65,6 +66,7 @@ import {
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
+import { openThreadAsk } from "../../OrchestratorMcpService.ts";
 import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
 
@@ -715,14 +717,29 @@ const launchesThread = McpToolAccess.startsThreads(
           SpawnGroup.joinSpawnGroup(context.threads, thread.id, group),
         );
       const link = McpInvocationContext.threadLinkFor(scope, thread.id, thread.title);
-      if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined)
-        yield* notifyWhenLaunchEnds({
-          callerId: caller.id,
-          threadId: thread.id,
-          projectId: thread.projectId,
-          runId: run.id,
-          link,
-        });
+      if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined) {
+        const threadAsks = yield* ThreadAsks.ThreadAsks;
+        yield* openThreadAsk(
+          threadAsks,
+          {
+            asker: caller.id,
+            asked: thread.id,
+            messageId,
+          },
+          replaying || result.resumed ? {} : undefined,
+        ).pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("launched thread has no completion notice", { cause }),
+          ),
+          Effect.mapError(
+            () =>
+              new OrchestratorMcpFailure({
+                code: "orchestration_error",
+                message: `Thread ${thread.id} was launched, but no completion notice was recorded. Do not launch it again; follow it with t3_thread_wait.`,
+              }),
+          ),
+        );
+      }
       return {
         threadId: thread.id,
         link,
