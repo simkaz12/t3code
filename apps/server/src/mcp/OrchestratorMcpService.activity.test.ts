@@ -380,6 +380,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           activityRunStatus: "running",
         };
         const earlierRunId = RunId.make("run-mcp-earlier");
+        let role: OrchestrationV2ThreadShell["role"];
         let pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"] = [
           {
             taskId: "task-subagent",
@@ -465,6 +466,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
                     ? {
                         ...baseParentShell,
                         ...shellState,
+                        ...(role === undefined ? {} : { role }),
                         pinnedAt: now,
                         blockedOnThreadWait: true,
                         pendingBackgroundTasks,
@@ -480,7 +482,11 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
 
         yield* Effect.gen(function* () {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          const result = yield* service.readThread(makeScope(), { threadId: parentThreadId });
+          const result = yield* service.readThread(
+            { ...makeScope(), threadGroups: true },
+            { threadId: parentThreadId },
+          );
+          expect(result.thread.role).toBeUndefined();
           expect(result.thread.status).toBe("running");
           expect(result.thread.latestRunId).toBe(activeRunId);
           expect(result.thread.activeRunId).toBe(activeRunId);
@@ -526,7 +532,12 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
             activeRunId: null,
             activityRunStatus: "waiting",
           };
-          const waitingRun = yield* service.readThread(makeScope(), { threadId: parentThreadId });
+          role = "main";
+          const waitingRun = yield* service.readThread(
+            { ...makeScope(), threadGroups: true },
+            { threadId: parentThreadId },
+          );
+          expect(waitingRun.thread.role).toBe("main");
           expect(waitingRun.thread.status).toBe("waiting");
           expect(waitingRun.thread.latestRunId).toBe(activeRunId);
           expect(waitingRun.thread.activeRunId).toBe(activeRunId);

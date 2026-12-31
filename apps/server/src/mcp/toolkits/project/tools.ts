@@ -32,6 +32,7 @@ import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
+import * as ThreadAsks from "../../../orchestration-v2/ThreadAsks.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchService.ts";
@@ -204,10 +205,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ),
     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
     notifyOnCompletion: Schema.optional(
-      Schema.Boolean.annotate({
-        description:
-          "Wake you once when its first run ends, only to act on its result. Best effort.",
-      }),
+      Schema.Boolean.annotate({ description: "As in `t3_thread_send`." }),
     ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
@@ -225,6 +223,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   dependencies: [
     ...shared.dependencies,
     ThreadLaunchService.ThreadLaunchService,
+    ThreadAsks.ThreadAsks,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,
     FileSystem.FileSystem,

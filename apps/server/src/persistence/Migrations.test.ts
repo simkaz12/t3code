@@ -402,12 +402,13 @@ const startUp = (dbPath: string) =>
     Effect.provide(SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer))),
   );
 
-const seedDatabase = (dbPath: string, seed: Effect.Effect<unknown, unknown, SqlClient.SqlClient>) =>
+const seedDatabase = <A, E>(dbPath: string, seed: Effect.Effect<A, E, SqlClient.SqlClient>) =>
   seed.pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
 
 describe("the fork's UnifiedPush schema", () => {
-  for (const { name, seed, subscriptions } of forkHistories) {
-    it.effect(`is created after upstream's migrations on startup from ${name}`, () =>
+  it.effect.each(forkHistories)(
+    "is created after upstream's migrations on startup from $name",
+    ({ seed, subscriptions }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -443,8 +444,46 @@ describe("the fork's UnifiedPush schema", () => {
         );
         assert.deepStrictEqual(yield* inspectDatabase(dbPath), started);
       }).pipe(Effect.provide(NodeServices.layer)),
-    );
-  }
+  );
+
+  it.effect("adds the thread asks table on startup to a database already at the head", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dbPath = path.join(
+        yield* fs.makeTempDirectoryScoped({ prefix: "t3-fork-schema-" }),
+        "state.sqlite",
+      );
+      const onDatabase = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) =>
+        effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+      const threadAskSchema = onDatabase(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          return yield* sql`
+            SELECT name, sql FROM sqlite_master WHERE tbl_name = 'thread_asks' ORDER BY name
+          `;
+        }),
+      );
+
+      yield* onDatabase(runMigrations());
+      const created = yield* threadAskSchema;
+      assert.includeMembers(
+        created.map((row) => row.name),
+        ["thread_asks", "thread_asks_asked"],
+      );
+      assert.deepStrictEqual(yield* onDatabase(runMigrations()), []);
+      assert.deepStrictEqual(yield* threadAskSchema, created);
+
+      yield* onDatabase(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`DROP TABLE thread_asks`;
+        }),
+      );
+      yield* startUp(dbPath);
+      assert.deepStrictEqual(yield* threadAskSchema, created);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.effect("runs the upstream migrations a fork row at 136 had hidden", () =>
     Effect.gen(function* () {
@@ -464,8 +503,9 @@ describe("the fork's UnifiedPush schema", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  for (const { name, seed, skipped } of refusedForkHistories) {
-    it.effect(`still refuses ${name}, at startup and in the database file check`, () =>
+  it.effect.each(refusedForkHistories)(
+    "still refuses $name, at startup and in the database file check",
+    ({ seed, skipped }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -485,8 +525,7 @@ describe("the fork's UnifiedPush schema", () => {
         assert.include(String(started), skipped);
         assert.deepStrictEqual(yield* inspectDatabase(dbPath), before);
       }).pipe(Effect.provide(NodeServices.layer)),
-    );
-  }
+  );
 });
 
 // The npm launcher reads the highest migration id from these file names.

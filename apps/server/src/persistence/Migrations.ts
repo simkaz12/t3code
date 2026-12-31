@@ -15,6 +15,7 @@ import {
   formatDatabaseMigrationProgress,
 } from "@t3tools/shared/databaseMigrationLog";
 import {
+  ensureThreadAskSchema,
   ensureUnifiedPushSchema,
   reconcileForkMigrationIds,
   reconciledForkHistory,
@@ -740,6 +741,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
   if (toMigrationInclusive === undefined) yield* ensureUnifiedPushSchema();
+  if (toMigrationInclusive === undefined) yield* ensureThreadAskSchema();
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")
