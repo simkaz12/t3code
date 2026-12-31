@@ -117,6 +117,60 @@ export function resolveThreadListRowStatus(thread: ThreadListRowStatusInput): Th
   return hasUnseenRunFailure(thread) ? status : "ready";
 }
 
+export type ThreadStateTab =
+  | "none"
+  | "working"
+  | "waiting"
+  | "needs"
+  | "done"
+  | "failed"
+  | "snoozed";
+
+/** The tab a row shows for its state. Settled and snoozed win over every status. */
+export function threadStateTab(input: {
+  readonly status: ThreadListStatus;
+  readonly isUnread: boolean;
+  readonly isWoke: boolean;
+  readonly isSnoozed: boolean;
+  readonly isSettled: boolean;
+}): ThreadStateTab {
+  if (input.isSettled) return "none";
+  if (input.isSnoozed) return "snoozed";
+
+  switch (input.status) {
+    case "approval":
+    case "input":
+    case "action":
+    case "request":
+      return "needs";
+    case "preparing":
+    case "working":
+      return "working";
+    case "waiting":
+      return "waiting";
+    case "failed":
+    case "limited":
+      return "failed";
+    case "connecting":
+    case "reconnecting":
+    case "offline":
+      return "none";
+    case "ready":
+      return input.isUnread || input.isWoke ? "done" : "none";
+  }
+}
+
+const STATE_TAB_URGENCY = ["needs", "failed", "working", "waiting", "done"] as const;
+
+/** The one tab that stands for several threads. "snoozed" only when all of them are snoozed. */
+export function mostUrgentStateTab(tabs: readonly ThreadStateTab[]): ThreadStateTab {
+  const urgent = STATE_TAB_URGENCY.find((tab) => tabs.includes(tab));
+  if (urgent) return urgent;
+
+  const allSnoozed = tabs.length > 0 && tabs.every((tab) => tab === "snoozed");
+  return allSnoozed ? "snoozed" : "none";
+}
+
 /** Whether a row steps back visually: it is busy, or it is read and has nothing new. */
 export function shouldRecedeThreadListRow(input: {
   readonly status: ThreadListStatus;
