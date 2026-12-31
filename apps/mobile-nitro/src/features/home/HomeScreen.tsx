@@ -667,6 +667,10 @@ function ChatsContent() {
   );
   const launching = useAtomValueWhileVisible(launchingChatsAtom, focused);
   const threads = useMemo(() => withLaunchingThreads(shells, launching), [shells, launching]);
+  const groupThreads = useAtomValueWhileVisible(
+    environmentThreadShells.quietAllThreadShellsAtom,
+    focused,
+  );
   const activeDraftKey = useAtomValue(newChatDraftAtom, (draft) =>
     inSidebar && selectedSplitDetail?.name === "NewChat" && draft !== null
       ? `${draft.environmentId}:${draft.threadId}`
@@ -837,8 +841,12 @@ function ChatsContent() {
     setSettledVisibleCount(THREAD_LIST_SETTLED_INITIAL_COUNT);
   }
 
-  const now = useThreadListNow(threads, focused);
-  const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
+  const now = useThreadListNow(groupThreads, focused);
+  const layoutTime = threadListLayoutTime({
+    threads: [...threads, ...groupThreads],
+    now,
+    searchQuery: query,
+  });
   const workingShelfEnabled = preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
   const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
@@ -961,6 +969,7 @@ function ChatsContent() {
       buildThreadListItems({
         pendingOrder,
         threads,
+        groupThreads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
@@ -986,6 +995,7 @@ function ChatsContent() {
     [
       pendingOrder,
       threads,
+      groupThreads,
       environmentFilter,
       projectRefs,
       query,
@@ -1483,7 +1493,7 @@ function ChatsContent() {
     for (const entry of items) {
       if (entry.type === "list-thread") {
         includesThread = true;
-        const heading = entry.item.groupHeading;
+        const heading = entry.item.groupHeading ?? entry.item.loneGroupHeading;
         listRows.push({
           type: threadRowCellType(entry.item),
           key: entry.key,

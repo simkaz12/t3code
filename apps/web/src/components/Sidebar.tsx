@@ -175,6 +175,7 @@ import {
   useDelegatedUnderParent,
   useProjects,
   useServerConfigEnvironmentIds,
+  useQuietAllThreadShells,
   useQuietThreadShells,
   readEnvironmentSupportsThreadRoles,
   readEnvironmentThreadGroupsEnabled,
@@ -476,6 +477,7 @@ type SidebarOptimisticDrop = {
 interface SidebarThreadPartitionInput {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly listableThreads: readonly EnvironmentThreadShell[];
+  readonly groupThreads: readonly EnvironmentThreadShell[];
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
@@ -613,6 +615,7 @@ function useSidebarThreads(input: {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly listableThreads: readonly EnvironmentThreadShell[];
+  readonly groupThreads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
@@ -629,6 +632,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     threads,
     listableThreads,
+    groupThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -644,7 +648,7 @@ function useSidebarThreads(input: {
     inboxReturns.getSnapshot,
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
-  const snoozeWakeClock = useSnoozeWakeClock(listableThreads);
+  const snoozeWakeClock = useSnoozeWakeClock(groupThreads);
   const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
@@ -679,6 +683,7 @@ function useSidebarThreads(input: {
   const partition = partitionSidebarThreads({
     threads,
     listableThreads,
+    groupThreads,
     scopedProjectKeys,
     delegatedUnderParent,
     serverConfigs,
@@ -841,6 +846,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const partition = partitionThreadList({
     threads,
     listableThreads: input.listableThreads,
+    groupThreads: input.groupThreads,
     now: preciseNow,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -923,6 +929,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     visibleThreads: partition.visibleThreads,
     searchableThreads: partition.searchableThreads,
     groupMains: partition.groupMains,
+    groupLone: partition.groupLone,
     snoozeNow: preciseNow,
     inboxReturnAt: inboxObservation.returnedAt,
   };
@@ -1329,6 +1336,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
+  const groupThreads = useQuietAllThreadShells();
   const threads =
     excludedEnvironmentIds.size === 0
       ? allThreads
@@ -1584,6 +1592,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeys,
     activeKeys,
     groupMains,
+    groupLone,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
@@ -1592,6 +1601,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     listableThreads: allThreads,
+    groupThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1623,6 +1633,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadKeys: allOrderedThreadKeys,
       loadedThreads: threads,
       groupMains,
+      groupLone,
       cityVisits,
       cityNow: isCityTheme ? snoozeNow : null,
     });
@@ -2318,8 +2329,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const threads = contextDragThreads();
     const dragKey = contextDragKeyRef.current ?? "";
     const threadRef = parseScopedThreadKey(dragKey);
+    const [member] = groupDragThreads(dragKey);
     const title =
-      groupDragThreads(dragKey)[0]?.group?.name ||
+      (groupOutlinesRef.current.get(dragKey)?.lone ? member?.title.trim() : member?.group?.name) ||
       (threadRef && readThreadShell(threadRef)?.title.trim()) ||
       gt`Thread`;
     moveThreadContextDragGhost(point, { title, count: threads.length });
@@ -2352,6 +2364,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
+  const groupOutlinesRef = useRef(groupOutlines);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
     projectGroupsRef.current = projectGroups;
@@ -2360,6 +2373,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
     sectionByThreadKeyRef.current = sectionByThreadKey;
+    groupOutlinesRef.current = groupOutlines;
   });
   const startActionSweep = useStableCallback(
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
@@ -2705,6 +2719,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!outline) return [{ kind: "thread", key, section }];
         if (outline.first !== thread) return [];
         const group = outline.group.id;
+        if (outline.lone && outline.handleKey === null)
+          return [{ kind: "thread", key, section, group }];
         return [
           {
             kind: "group",
@@ -2718,7 +2734,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const memberKey = threadShellKey(member);
             // A collapsed group keeps the open thread's row, so the user can see where they are.
             const hidden =
-              memberKey === outline.mainKey ||
+              memberKey === outline.handleKey ||
               (outline.collapsed && memberKey !== routeRowThreadKey);
             return {
               kind: "thread",
@@ -3761,7 +3777,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           messages,
         );
         const outline = fromSearch ? undefined : outlines.get(threadKey);
-        const headed = outline?.mainKey === threadKey ? outline : null;
+        const headed = outline && (outline.lone || outline.mainKey === threadKey) ? outline : null;
         const actions = headed ? groupActions(headed) : null;
         const destinations = actions?.newThreadDestinations() ?? [];
         const gates = readThreadActionGates(threadRef);
@@ -4426,9 +4442,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       );
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
-                      const outline = outlines.get(threadKey);
+                      const listedOutline = outlines.get(threadKey);
+                      const outline = listedOutline?.lone ? undefined : listedOutline;
                       const mainKey = outline?.mainKey ?? null;
-                      const isMain = mainKey === threadKey;
+                      const handle =
+                        listedOutline?.handleKey === threadKey ? listedOutline : undefined;
+                      const isHandle = handle !== undefined;
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4443,9 +4462,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ? `shelf:${section}`
                           : undefined;
                       const groupParent =
-                        mainKey === null ? outline?.id : isMain ? shelfRow : mainKey;
-                      const isLifted = dragState?.activeKey === (isMain ? outline!.id : threadKey);
-                      const Row: ComponentType<ListedRowProps> = isMain
+                        mainKey === null ? outline?.id : isHandle ? shelfRow : mainKey;
+                      const isLifted = dragState?.activeKey === (handle?.id ?? threadKey);
+                      const Row: ComponentType<ListedRowProps> = isHandle
                         ? SidebarThreadGroupMainRow
                         : MemoSortableThreadRow;
                       return (
@@ -4458,14 +4477,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             !draggableThreadKeys.has(threadKey) ||
                             optimisticDrop !== null
                           }
-                          outline={isMain ? outline : undefined}
+                          outline={handle}
                           groupDraggable={
-                            isMain &&
+                            isHandle &&
                             section !== "working" &&
                             section !== "snoozed" &&
                             optimisticDrop === null
                           }
-                          onToggleGroup={isMain ? toggleGroup : undefined}
+                          onToggleGroup={isHandle ? toggleGroup : undefined}
                           thread={thread}
                           variant={rowVariant}
                           lastInGroup={
@@ -4475,7 +4494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           groupPanel={resolveGroupPanel(outline, threadKey, routeRowThreadKey)}
                           groupMixedEnvironments={outline?.mixedEnvironments}
                           followsGroupDrag={
-                            !isMain && outline !== undefined && outline === draggedOutline
+                            !isHandle && outline !== undefined && outline === draggedOutline
                           }
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag
@@ -4584,9 +4603,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
-                        if (outline.mainKey !== null) {
-                          const main = threadByKey.get(outline.mainKey)!;
-                          items.push(renderThreadRow(main, item.section));
+                        if (outline.handleKey !== null) {
+                          const handle = threadByKey.get(outline.handleKey)!;
+                          items.push(renderThreadRow(handle, item.section));
                           continue;
                         }
                         items.push(

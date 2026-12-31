@@ -1479,6 +1479,7 @@ function ThreadListRowView(props: ThreadRowData) {
   const outline = item.item.outline;
   const groupMain = props.groupMain;
   const heading = groupMain === undefined ? undefined : item.item.groupHeading;
+  const menuHeading = heading ?? (groupMain && item.item.loneGroupHeading);
 
   const handleAction = (
     id: string,
@@ -1600,8 +1601,12 @@ function ThreadListRowView(props: ThreadRowData) {
         );
     }
     if (id.startsWith(GROUP_MAIN_ACTION_PREFIX)) {
-      if (heading) {
-        runThreadGroupEditAction(id.slice(GROUP_MAIN_ACTION_PREFIX.length), heading, navigation);
+      if (menuHeading) {
+        runThreadGroupEditAction(
+          id.slice(GROUP_MAIN_ACTION_PREFIX.length),
+          menuHeading,
+          navigation,
+        );
       }
       return;
     }
@@ -1690,7 +1695,7 @@ function ThreadListRowView(props: ThreadRowData) {
       resolve: m,
     });
     const threadEntries = triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
-    if (!heading || !groupMain) return threadEntries;
+    if (!menuHeading || !groupMain) return threadEntries;
 
     return [
       ...threadEntries,

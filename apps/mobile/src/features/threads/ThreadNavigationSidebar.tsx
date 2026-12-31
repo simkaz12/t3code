@@ -44,6 +44,7 @@ import { useBarInset } from "../../components/ui/useBarInset";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useProjects } from "../../state/entities";
 import {
+  environmentThreadShells,
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
   useThreadListOnScreen,
@@ -186,6 +187,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   useThreadListOnScreen(tabActive && props.visible && !searching);
   const threads = useAtomValueWhileVisible(
     searching ? searchThreadShellsAtom : steadyNavigationThreadShellsAtom,
+    tabActive,
+  );
+  const groupThreads = useAtomValueWhileVisible(
+    environmentThreadShells.quietAllThreadShellsAtom,
     tabActive,
   );
   const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
@@ -355,7 +360,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
-  const now = useThreadListNow(threads);
+  const now = useThreadListNow(groupThreads);
   const {
     providersByEnvironmentId,
     machineByEnvironmentId,
@@ -384,6 +389,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     olderSettledFailed,
   } = useThreadList({
     threads: launchingThreads,
+    groupThreads,
     pendingTasks,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
@@ -656,6 +662,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             canSetThreadRole={rowPermissions.canSetThreadRole}
             {...threadGroupMainRowProps({
               heading: item.item.groupHeading,
+              loneHeading: item.item.loneGroupHeading,
               permissions: groupPermissionSources,
               onToggle: toggleThreadGroup,
             })}

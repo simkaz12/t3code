@@ -8,6 +8,7 @@ import {
   threadGroupPullRequestCount,
   threadGroupSectionShelf,
   threadGroups,
+  type ThreadGroupLoneMembers,
   type ThreadGroupMains,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
@@ -96,6 +97,8 @@ export interface SidebarOutline {
   /** The member the section lists first, where the outline starts in the list. */
   readonly first: Thread;
   readonly mainKey: string | null;
+  readonly lone: boolean;
+  readonly handleKey: string | null;
   readonly mixedEnvironments: boolean;
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
@@ -137,6 +140,7 @@ function sidebarOutlines(
   activeKey: string | null,
   loadedThreads: readonly Thread[],
   groupMains: ThreadGroupMains,
+  groupLone: ThreadGroupLoneMembers,
   city: CityRows | null,
 ) {
   const result = new Map<string, SidebarOutline>();
@@ -150,7 +154,9 @@ function sidebarOutlines(
     const loadedGroups = threadGroups(loaded);
     for (const [groupId, listed] of threadGroups(threads)) {
       const loadedMembers = loadedGroups.get(groupId) ?? listed;
-      const resolved = groupMains(groupId, threadGroupSectionShelf(section));
+      const shelf = threadGroupSectionShelf(section);
+      const resolved = groupMains(groupId, shelf);
+      const lone = listed.length === 1 && groupLone(groupId, shelf);
       const main = resolved && listed.find((thread) => isSameThread(thread, resolved));
       const members = main ? [main, ...listed.filter((thread) => thread !== main)] : listed;
       const keys = members.map(threadKeyOf);
@@ -158,7 +164,10 @@ function sidebarOutlines(
       const group = members[0]!.group!;
       const icon = groupIcons.get(groupId);
       const mainKey = main ? threadKeyOf(main) : null;
-      const collapsed = toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section);
+      const collapsed =
+        !lone && toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section);
+      const draggableSection = section === "pinned" || section === "active";
+      const handleKey = mainKey ?? (lone && draggableSection ? keys[0]! : null);
 
       const tabOf =
         city &&
@@ -169,14 +178,15 @@ function sidebarOutlines(
             threadWokeAt(thread, { now: city.now }),
             section,
           ));
-      const rows = tabOf
-        ? groupDisplayMembers(members, {
-            keyOf: threadKeyOf,
-            mainKey,
-            openKey: activeKey,
-            tabOf,
-          })
-        : null;
+      const rows =
+        tabOf && !lone
+          ? groupDisplayMembers(members, {
+              keyOf: threadKeyOf,
+              mainKey,
+              openKey: activeKey,
+              tabOf,
+            })
+          : null;
 
       const outline = {
         id,
@@ -190,12 +200,16 @@ function sidebarOutlines(
         stateTab: tabOf && collapsed ? mostUrgentStateTab(members.map(tabOf)) : undefined,
         first: listed[0]!,
         mainKey,
+        lone,
+        handleKey,
         mixedEnvironments: new Set(members.map((t) => t.environmentId)).size > 1,
         partial: section === "settled" && loadedMembers.length > members.length,
         active: activeKey !== null && keys.includes(activeKey),
         collapsed,
         sharedWakeAt:
-          section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
+          !lone &&
+          section === "snoozed" &&
+          members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
             : null,
       };
@@ -241,6 +255,7 @@ export function useSidebarOutlines(input: {
   /** Every loaded thread, so a heading finds its group's icon in a closed section. */
   readonly loadedThreads: readonly Thread[];
   readonly groupMains: ThreadGroupMains;
+  readonly groupLone: ThreadGroupLoneMembers;
   readonly cityVisits: Readonly<Record<string, string>> | null;
   readonly cityNow: string | null;
 }) {
@@ -265,6 +280,7 @@ export function useSidebarOutlines(input: {
     routeKey,
     input.loadedThreads,
     input.groupMains,
+    input.groupLone,
     cityVisits && cityNow !== null ? { visits: cityVisits, now: cityNow } : null,
   );
   // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
@@ -341,14 +357,11 @@ export function SidebarThreadGroupMainRow(
     <SidebarThreadRow
       {...rowProps}
       thread={thread}
-      groupHeading={{
-        id,
-        collapsed,
-        summary,
-        stateTab: outline.stateTab,
-        partial,
-        onToggle: toggle,
-      }}
+      groupHeading={
+        outline.lone
+          ? undefined
+          : { id, collapsed, summary, stateTab: outline.stateTab, partial, onToggle: toggle }
+      }
       sortable={{
         listeners,
         setNodeRef,

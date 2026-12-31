@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- list rows read the wall clock for labels and snooze menus.
 import {
   threadGroupRows,
+  type ThreadGroupLoneMembers,
   groupRowsEqual,
   type ThreadGroupRow,
   adjacentGroupMembers,
@@ -743,6 +744,7 @@ function layoutThreadGroupSection(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly loaded?: ReadonlyArray<EnvironmentThreadShell>;
   readonly groupMains: ThreadGroupMains;
+  readonly groupLone: ThreadGroupLoneMembers;
   readonly section: ThreadListSection;
   /** The list index of the section's first row. */
   readonly startIndex: number;
@@ -755,8 +757,9 @@ function layoutThreadGroupSection(input: {
   const ends = new Set<EnvironmentThreadShell>();
   const activeIds = new Set<string>();
   const mainHeadings = new Map<EnvironmentThreadShell, ThreadListGroupHeading>();
+  const loneHeadings = new Map<EnvironmentThreadShell, ThreadListGroupHeading>();
   if (groups.size === 0) {
-    return { threads, outlines: null, headings, mainHeadings, ends, activeIds };
+    return { threads, outlines: null, headings, mainHeadings, loneHeadings, ends, activeIds };
   }
   const loadedGroups =
     input.loaded === undefined || input.loaded === threads ? null : threadGroups(input.loaded);
@@ -773,17 +776,19 @@ function layoutThreadGroupSection(input: {
     const members = groups.get(group.id);
     if (members) {
       groups.delete(group.id);
-      const collapsed = threadGroupCollapsed(section, group.id, input.toggledGroupKeys);
+      const shelf = threadGroupSectionShelf(section);
+      const lone = members.length === 1 && input.groupLone(group.id, shelf);
+      const collapsed = !lone && threadGroupCollapsed(section, group.id, input.toggledGroupKeys);
       if (collapsed) collapsedIds.add(group.id);
       const wake = members[0]!.snoozedUntil ?? null;
       const selected = members.find(
         (member) => `${member.environmentId}:${member.id}` === input.selectedThreadKey,
       );
-      const resolved = input.groupMains(group.id, threadGroupSectionShelf(section));
+      const resolved = input.groupMains(group.id, shelf);
       const main = (resolved && members.find((member) => isSameThread(member, resolved))) ?? null;
       const last = collapsed ? (selected ?? main) : members.at(-1);
-      if (last) ends.add(last);
-      if (selected) activeIds.add(group.id);
+      if (last && !lone) ends.add(last);
+      if (selected && !lone) activeIds.add(group.id);
       const icon = input.groupIcons.get(group.id);
       const heading: ThreadListGroupHeading = {
         key: `group:${section}:${group.id}`,
@@ -803,7 +808,10 @@ function layoutThreadGroupSection(input: {
         environmentIds: [...new Set(members.map((member) => member.environmentId))].sort(),
         threadKeys: members.map((member) => `${member.environmentId}:${member.id}`),
       };
-      if (main) mainHeadings.set(main, heading);
+      if (lone) {
+        loneHeadings.set(thread, heading);
+        outlines.delete(thread);
+      } else if (main) mainHeadings.set(main, heading);
       else headings.push({ index: input.startIndex + shown.length, heading });
     }
     if (
@@ -814,11 +822,12 @@ function layoutThreadGroupSection(input: {
       shown.push(thread);
     }
   }
-  return { threads: shown, outlines, headings, mainHeadings, ends, activeIds };
+  return { threads: shown, outlines, headings, mainHeadings, loneHeadings, ends, activeIds };
 }
 
 export interface ThreadListItem {
   readonly groupHeading?: ThreadListGroupHeading;
+  readonly loneGroupHeading?: ThreadListGroupHeading;
   readonly outline?: ThreadGroupRow | undefined;
   /** The last row its group's heading lists. */
   readonly groupEnd?: boolean;
@@ -1035,6 +1044,7 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.item.thread === item.item.thread &&
         groupRowsEqual(previous.item.outline, item.item.outline) &&
         rowGroupHeadingsEqual(previous.item.groupHeading, item.item.groupHeading) &&
+        rowGroupHeadingsEqual(previous.item.loneGroupHeading, item.item.loneGroupHeading) &&
         previous.item.groupEnd === item.item.groupEnd &&
         previous.item.groupActive === item.item.groupActive &&
         previous.item.variant === item.item.variant &&
@@ -1300,6 +1310,7 @@ const NO_CONTENT_ONLY_KEYS: ReadonlySet<string> = new Set();
 export function buildThreadListItems(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly groupThreads?: ReadonlyArray<EnvironmentThreadShell> | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs?: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -1350,6 +1361,7 @@ export function buildThreadListItems(input: {
   sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
   const partition = partitionThreadList({
     threads: input.threads,
+    groupThreads: input.groupThreads,
     now,
     environmentId: input.environmentId,
     scopedProjectKeys,
@@ -1465,6 +1477,7 @@ export function buildThreadListItems(input: {
             outlines: null,
             headings: [],
             mainHeadings: null,
+            loneHeadings: null,
             ends: null,
             activeIds: null,
           }
@@ -1473,6 +1486,7 @@ export function buildThreadListItems(input: {
             groupIcons,
             loaded,
             groupMains: partition.groupMains,
+            groupLone: partition.groupLone,
             section,
             startIndex: items.length,
             toggledGroupKeys: input.toggledGroupKeys,
@@ -1481,9 +1495,11 @@ export function buildThreadListItems(input: {
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {
       const groupHeading = grouped.mainHeadings?.get(thread);
+      const loneGroupHeading = grouped.loneHeadings?.get(thread);
       items.push({
         thread,
         ...(groupHeading ? { groupHeading } : {}),
+        ...(loneGroupHeading ? { loneGroupHeading } : {}),
         outline: grouped.outlines?.get(thread),
         ...(grouped.ends?.has(thread) ? { groupEnd: true } : {}),
         ...(thread.group && grouped.activeIds?.has(thread.group.id) ? { groupActive: true } : {}),

@@ -26,6 +26,8 @@ import {
 import {
   adjacentGroupMembers,
   placePinnedGroups,
+  threadGroupLoneMembers,
+  type ThreadGroupLoneMembers,
   threadGroupMains,
   type ThreadGroupMains,
 } from "./threadGroups.ts";
@@ -210,6 +212,7 @@ export type PartitionableThread = Pick<
 export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly threads: readonly T[];
   readonly listableThreads?: readonly T[] | undefined;
+  readonly groupThreads?: readonly T[] | undefined;
   readonly now: string;
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
@@ -241,6 +244,7 @@ export interface ThreadListPartition<T> {
   readonly searchableThreads: readonly T[];
   readonly nextSnoozeWakeAt: string | null;
   readonly groupMains: ThreadGroupMains;
+  readonly groupLone: ThreadGroupLoneMembers;
 }
 
 export function partitionThreadList<T extends PartitionableThread>(
@@ -303,6 +307,14 @@ export function partitionThreadList<T extends PartitionableThread>(
     input.now,
     queuedThreadKeys,
   );
+  const groupLone = threadGroupLoneMembers(
+    () =>
+      filterVisibleThreadListThreads(input.groupThreads ?? input.listableThreads ?? input.threads, {
+        delegatedUnderParent: input.delegatedUnderParent,
+      }),
+    input.now,
+    queuedThreadKeys,
+  );
   const activeMain = (groupId: string) => groupMains(groupId, "active");
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
@@ -347,6 +359,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     ],
     nextSnoozeWakeAt,
     groupMains,
+    groupLone,
   };
 }
 

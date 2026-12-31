@@ -57,6 +57,7 @@ import {
   readNavigationThreadShells,
   readThreadShells,
   useProjects,
+  useQuietAllThreadShells,
   useQuietThreadShells,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
@@ -1697,15 +1698,17 @@ describe("sidebar thread group rows", () => {
     };
     const activeProject = project("active");
     vi.mocked(useProjects).mockReturnValue([activeProject]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([
-      makeThreadFixture({
-        environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-        id: ThreadId.make("grouped-thread"),
-        title: "Grouped thread",
-        group: { id: "icon-group", name: "Icon group" },
-      }),
-    ]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(
+      ["grouped-thread", "second-grouped-thread"].map((id) =>
+        makeThreadFixture({
+          environmentId: activeProject.environmentId,
+          projectId: activeProject.id,
+          id: ThreadId.make(id),
+          title: id,
+          group: { id: "icon-group", name: "Icon group" },
+        }),
+      ),
+    );
     vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
       new Set([activeProject.environmentId]),
     );
@@ -1737,6 +1740,7 @@ describe("sidebar thread group rows", () => {
     stack: DisposableStack,
     threads: EnvironmentThreadShell[],
     environmentIds: EnvironmentId[] = [groupProject.environmentId],
+    hidden: EnvironmentThreadShell[] = [],
   ) {
     const key = "t3code:sidebar:collapsed-groups";
     const previous = window.localStorage.getItem(key);
@@ -1748,6 +1752,8 @@ describe("sidebar thread group rows", () => {
     window.localStorage.removeItem(key);
     vi.mocked(useProjects).mockReturnValue([groupProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useQuietAllThreadShells).mockReturnValue([...threads, ...hidden]);
+    stack.defer(() => vi.mocked(useQuietAllThreadShells).mockRestore());
     vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set(environmentIds));
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
     const screen = await render(
@@ -2679,6 +2685,46 @@ describe("sidebar thread group rows", () => {
     await userEvent.click(screen.getByRole("button", { name: "Collapse group" }));
 
     await expect.poll(tab).toBe("needs");
+  });
+
+  it.each(["lead", "helper"])(
+    "draws both rows plain, with no heading, once %s is settled",
+    async (settled) => {
+      using stack = new DisposableStack();
+      const key = "t3code:sidebar:settled-expanded";
+      stack.defer(() => window.localStorage.removeItem(key));
+      window.localStorage.setItem(key, "true");
+      const screen = await renderGroup(
+        stack,
+        [member("lead", "user"), member("helper", "agent")].map((thread) =>
+          thread.id === settled
+            ? { ...thread, settledOverride: "settled", settledAt: "2026-01-01T00:00:00Z" }
+            : thread,
+        ),
+      );
+      const rows = () => [...screen.container.querySelectorAll("[data-thread-item]")];
+
+      await expect.poll(() => rows().length).toBe(2);
+      for (const row of rows()) {
+        expect(row.hasAttribute("data-group-heading")).toBe(false);
+        expect(row.hasAttribute("data-group-panel")).toBe(false);
+      }
+      expect(screen.container.querySelector('[data-testid="sidebar-row-outline"]')).toBeNull();
+      expect(screen.container.querySelector("[data-sidebar-row^='group:']")).toBeNull();
+    },
+  );
+
+  it("keeps the group panel when the other member is hidden from the list", async () => {
+    using stack = new DisposableStack();
+    const screen = await renderGroup(
+      stack,
+      [member("lead", "user")],
+      [groupProject.environmentId],
+      [member("helper", "agent")],
+    );
+    const lead = () => screen.container.querySelector('[data-thread-item$=":lead"]');
+
+    await expect.poll(() => lead()?.hasAttribute("data-group-heading")).toBe(true);
   });
 
   it("closes from main's chevron without opening it, then counts and sums the others", async () => {
