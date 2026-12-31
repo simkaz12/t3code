@@ -151,6 +151,7 @@ import {
   readThreadActionTargets,
   useThreadActions,
 } from "../hooks/useThreadActions";
+import { useIsCityTheme } from "../hooks/useCityBackground";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
@@ -232,6 +233,7 @@ import {
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
+  resolveSidebarSavedDrop,
   resolveSidebarReorderableThreadKeys,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -440,7 +442,7 @@ function resolveGroupPanel(
   const first = threadKey === outline.mainKey;
   const last = outline.collapsed
     ? !first || !outline.active || routeKey === outline.mainKey
-    : threadShellKey(outline.members.at(-1)!) === threadKey;
+    : threadShellKey(outline.shown.at(-1)!) === threadKey;
   if (first) return last ? "first last" : "first";
   return last ? "last" : "middle";
 }
@@ -1604,6 +1606,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const isCityTheme = useIsCityTheme();
+  const cityVisits = useUiStateStore((state) =>
+    isCityTheme ? state.threadLastVisitedAtById : null,
+  );
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -1617,6 +1623,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadKeys: allOrderedThreadKeys,
       loadedThreads: threads,
       groupMains,
+      cityVisits,
+      cityNow: isCityTheme ? snoozeNow : null,
     });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: SidebarOutline) =>
@@ -2706,7 +2714,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ...(outline.collapsed ? { collapsed: true as const } : {}),
             ...(outline.mainKey === null ? {} : { main: outline.mainKey }),
           },
-          ...outline.members.map((member): SidebarListItem => {
+          ...outline.shown.map((member): SidebarListItem => {
             const memberKey = threadShellKey(member);
             // A collapsed group keeps the open thread's row, so the user can see where they are.
             const hidden =
@@ -2788,7 +2796,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       cancelThreadDrag();
     }
   }, [cancelThreadDrag, dragState, sidebarListItems]);
-  // Only order, section, or draft changes need layout reads and motion.
+  // Only order, section, row size, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
     projectFolders
@@ -2797,6 +2805,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           `${folder.group.projectKey}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
       )
       .join("\n") ?? "",
+    [...groupOutlines.values()].flatMap((outline) => [...outline.minimisedKeys]).join("\n"),
     draftIds.join("\n"),
   ].join("\0");
   const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
@@ -2819,7 +2828,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   }, [listMotionPass, shelfLayoutKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
-      ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
+      ? resolveListDrop(String(event.active.id), String(event.over.id))
       : null;
     const targetSection = target?.section ?? null;
     const targetGroup = target?.group ?? null;
@@ -2932,9 +2941,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       residents,
     };
   };
+  const resolveListDrop = (activeKey: string, overId: string) =>
+    isCityTheme
+      ? resolveSidebarSavedDrop({
+          items: sidebarListItems,
+          savedKeysOf: (headingKey) =>
+            groupOutlines.get(headingKey)?.members.map(threadShellKey) ?? [],
+          activeKey,
+          overId,
+        })
+      : resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
-    const dropTarget = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+    const dropTarget = resolveListDrop(activeKey, overId);
     if (dropTarget === null) return null;
     const outline = groupOutlines.get(activeKey);
     const target = withFirstKeyGroupBounds(
@@ -4450,8 +4469,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           lastInGroup={
-                            outline?.collapsed === true || outline?.members.at(-1) === thread
+                            outline?.collapsed === true || outline?.shown.at(-1) === thread
                           }
+                          minimised={outline?.minimisedKeys.has(threadKey) || undefined}
                           groupPanel={resolveGroupPanel(outline, threadKey, routeRowThreadKey)}
                           groupMixedEnvironments={outline?.mixedEnvironments}
                           followsGroupDrag={

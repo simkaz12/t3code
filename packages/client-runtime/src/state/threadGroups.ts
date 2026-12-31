@@ -16,6 +16,7 @@ import {
   resolveThreadListRowStatus,
   type ThreadListRowStatusInput,
   type ThreadListStatus,
+  type ThreadStateTab,
 } from "./threadStatus.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { threadKey } from "./entities.ts";
@@ -320,6 +321,49 @@ export function groupSummary<T extends GroupSummaryMember>(
   );
 
   return { count: others.length, status: mostUrgentStatus(others, lastVisitedAt) };
+}
+
+export interface GroupDisplayMember<T> {
+  readonly member: T;
+  readonly minimised: boolean;
+}
+
+/**
+ * Orders a group for display: main, then full-size members, then minimised ones, each part in
+ * the order given. `mainKey` and `openKey` use the same format as `keyOf`.
+ */
+export function groupDisplayMembers<T extends Pick<EnvironmentThreadShell, "createdBy">>(
+  members: readonly T[],
+  options: {
+    readonly keyOf: (member: T) => string;
+    readonly mainKey: string | null;
+    readonly openKey: string | null;
+    readonly tabOf: (member: T) => ThreadStateTab;
+  },
+): readonly GroupDisplayMember<T>[] {
+  const main: GroupDisplayMember<T>[] = [];
+  const full: GroupDisplayMember<T>[] = [];
+  const minimised: GroupDisplayMember<T>[] = [];
+
+  for (const member of members) {
+    const key = options.keyOf(member);
+
+    if (key === options.mainKey) {
+      main.push({ member, minimised: false });
+      continue;
+    }
+
+    const tab = options.tabOf(member);
+    const idle = tab === "none" || tab === "done";
+
+    if (idle && member.createdBy !== "user" && key !== options.openKey) {
+      minimised.push({ member, minimised: true });
+    } else {
+      full.push({ member, minimised: false });
+    }
+  }
+
+  return [...main, ...full, ...minimised];
 }
 
 type GroupMember = Pick<

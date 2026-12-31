@@ -474,6 +474,63 @@ export function resolveSidebarDropTarget(
   };
 }
 
+/**
+ * The drop target when group rows draw in another order than the saved one. Keys bound a drop, so
+ * each slot of an open group stands for the saved thread at that place, and a drop within the
+ * thread's own group writes nothing.
+ */
+export function resolveSidebarSavedDrop(input: {
+  readonly items: readonly SidebarListItem[];
+  /** A heading's member keys in saved order. */
+  readonly savedKeysOf: (headingKey: string) => readonly string[];
+  readonly activeKey: string;
+  readonly overId: string;
+}): SidebarDropTarget | null {
+  const { items, activeKey, overId } = input;
+  const saved: SidebarListItem[] = [];
+
+  let index = 0;
+  while (index < items.length) {
+    const item = items[index]!;
+    saved.push(item);
+    index += 1;
+    if (item.kind !== "group") continue;
+
+    let end = index;
+    while (inGroup(items[end], item.group)) end += 1;
+    const keys = input.savedKeysOf(item.key);
+    const members = items.slice(index, end);
+    saved.push(
+      ...members.toSorted(
+        (left, right) =>
+          keys.indexOf(sidebarListItemId(left)) - keys.indexOf(sidebarListItemId(right)),
+      ),
+    );
+    index = end;
+  }
+
+  const active = items.find((item) => sidebarListItemId(item) === activeKey);
+  const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
+  const over = items[overIndex];
+  const leavesGroup = over?.kind === "group" && over.main === undefined && !over.collapsed;
+  const withinGroup =
+    active?.kind === "thread" &&
+    active.group !== undefined &&
+    over !== undefined &&
+    over.kind !== "marker" &&
+    over.group === active.group &&
+    over.section === active.section &&
+    !leavesGroup;
+  const overHeading =
+    over?.kind === "thread" && over.group !== undefined
+      ? items.slice(0, overIndex).findLast((item) => item.kind === "group")
+      : undefined;
+  const slot = overHeading?.collapsed ? over : saved[overIndex];
+  const savedOverId = withinGroup ? activeKey : slot ? sidebarListItemId(slot) : overId;
+
+  return resolveSidebarDropTarget(saved, activeKey, savedOverId);
+}
+
 type SidebarThreadDropPlan =
   | { readonly kind: "none" }
   | {

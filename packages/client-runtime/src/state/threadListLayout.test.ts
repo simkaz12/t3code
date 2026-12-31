@@ -6,12 +6,14 @@ import { editedThreadGroup, groupDraft, threadGroupEdits } from "../threadGroupE
 import { previewThreads } from "../threadRowPreviewThreads.ts";
 import {
   adjacentGroupMembers,
+  groupDisplayMembers,
   groupSummary,
   resolveGroupMain,
   threadGroupEditTargets,
   threadGroupRows,
   threadActionTargets,
 } from "./threadGroups.ts";
+import { mostUrgentStateTab, threadStateTab, type ThreadStateTab } from "./threadStatus.ts";
 import { sortActiveThreadsByOrderKey } from "./threadSort.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import {
@@ -565,6 +567,114 @@ describe("groupSummary", () => {
 
   it("takes the visit time a client passes in", () => {
     expect(groupSummary([main, done], main, () => NOW).status).toBeNull();
+  });
+});
+
+describe("threadStateTab", () => {
+  const read = { isUnread: false, isWoke: false, isSnoozed: false, isSettled: false };
+
+  it.each([
+    { status: "preparing", tab: "working" },
+    { status: "working", tab: "working" },
+    { status: "waiting", tab: "waiting" },
+    { status: "approval", tab: "needs" },
+    { status: "input", tab: "needs" },
+    { status: "action", tab: "needs" },
+    { status: "request", tab: "needs" },
+    { status: "failed", tab: "failed" },
+    { status: "limited", tab: "failed" },
+    { status: "connecting", tab: "none" },
+    { status: "reconnecting", tab: "none" },
+    { status: "offline", tab: "none" },
+    { status: "ready", tab: "none" },
+  ] as const)("shows $tab for $status", ({ status, tab }) => {
+    expect(threadStateTab({ ...read, status })).toBe(tab);
+  });
+
+  it("marks a ready thread done when unread or woke, and lets the status win otherwise", () => {
+    expect(threadStateTab({ ...read, status: "ready", isUnread: true })).toBe("done");
+    expect(threadStateTab({ ...read, status: "ready", isWoke: true })).toBe("done");
+    expect(threadStateTab({ ...read, status: "working", isUnread: true })).toBe("working");
+    expect(threadStateTab({ ...read, status: "offline", isUnread: true })).toBe("none");
+    expect(threadStateTab({ ...read, status: "approval", isSnoozed: true })).toBe("snoozed");
+  });
+
+  it("shows no tab for a settled thread", () => {
+    const settled = { ...read, isSettled: true };
+    expect(threadStateTab({ ...settled, status: "ready", isUnread: true })).toBe("none");
+    expect(threadStateTab({ ...settled, status: "failed" })).toBe("none");
+  });
+
+  it.each<{ tabs: ThreadStateTab[]; tab: ThreadStateTab }>([
+    { tabs: ["failed", "needs", "working"], tab: "needs" },
+    { tabs: ["working", "failed"], tab: "failed" },
+    { tabs: ["waiting", "working"], tab: "working" },
+    { tabs: ["done", "waiting"], tab: "waiting" },
+    { tabs: ["snoozed", "none", "done"], tab: "done" },
+    { tabs: ["snoozed", "snoozed"], tab: "snoozed" },
+    { tabs: ["snoozed", "none"], tab: "none" },
+    { tabs: [], tab: "none" },
+  ])("sums $tabs to $tab", ({ tabs, tab }) => {
+    expect(mostUrgentStateTab(tabs)).toBe(tab);
+  });
+});
+
+describe("groupDisplayMembers", () => {
+  const member = (id: string, tab: ThreadStateTab, createdBy: "user" | "agent" = "agent") => ({
+    id,
+    tab,
+    createdBy,
+  });
+  const display = (
+    members: ReturnType<typeof member>[],
+    mainKey: string | null = null,
+    openKey: string | null = null,
+  ) =>
+    groupDisplayMembers(members, {
+      keyOf: (thread) => thread.id,
+      mainKey,
+      openKey,
+      tabOf: (thread) => thread.tab,
+    });
+
+  it.each([
+    { name: "an idle agent thread", thread: member("a", "none"), minimised: true },
+    { name: "a done agent thread", thread: member("a", "done"), minimised: true },
+    { name: "a working thread", thread: member("a", "working"), minimised: false },
+    { name: "a waiting thread", thread: member("a", "waiting"), minimised: false },
+    { name: "a thread that needs the owner", thread: member("a", "needs"), minimised: false },
+    { name: "a failed thread", thread: member("a", "failed"), minimised: false },
+    { name: "a snoozed thread", thread: member("a", "snoozed"), minimised: false },
+    { name: "a user's thread", thread: member("a", "none", "user"), minimised: false },
+    { name: "the main", thread: member("a", "none"), mainKey: "a", minimised: false },
+    { name: "the open thread", thread: member("a", "none"), openKey: "a", minimised: false },
+  ])("minimises $name: $minimised", ({ thread, mainKey, openKey, minimised }) => {
+    expect(display([thread], mainKey, openKey)).toEqual([{ member: thread, minimised }]);
+  });
+
+  it("lists main, full-size, then minimised members, each in the order given", () => {
+    const members = [
+      member("idle-1", "none"),
+      member("busy-1", "working"),
+      member("idle-2", "done"),
+      member("main", "none"),
+      member("busy-2", "needs"),
+    ];
+    const listed = display(members, "main");
+
+    expect(listed.map((row) => row.member.id)).toEqual([
+      "main",
+      "busy-1",
+      "busy-2",
+      "idle-1",
+      "idle-2",
+    ]);
+    expect(listed[0]!.member).toBe(members[3]);
+  });
+
+  it("keeps the order when main is not among the members", () => {
+    const members = [member("idle", "none"), member("busy", "working")];
+    expect(display(members, "settled-main").map((row) => row.member.id)).toEqual(["busy", "idle"]);
   });
 });
 
