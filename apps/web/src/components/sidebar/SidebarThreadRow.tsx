@@ -902,18 +902,24 @@ export function resolveSidebarThreadStatus(
   return { status, topStatus, isWoke, isUnread };
 }
 
+function statusDurationStart(
+  status: ThreadListStatus,
+  thread: Pick<SidebarThreadSummary, "latestRun" | "runtime">,
+) {
+  return status === "preparing" || status === "working"
+    ? resolveWorkingStartedAt(thread)
+    : status === "waiting"
+      ? (thread.latestRun?.completedAt ?? null)
+      : null;
+}
+
 export function ThreadTopStatusLabel(props: {
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
   status: ThreadListStatus;
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
 }) {
   const { topStatus, status, thread } = props;
-  const durationStart =
-    status === "preparing" || status === "working"
-      ? resolveWorkingStartedAt(thread)
-      : status === "waiting"
-        ? (thread.latestRun?.completedAt ?? null)
-        : null;
+  const durationStart = statusDurationStart(status, thread);
   return (
     <span
       data-row-status={topStatus.icon}
@@ -2025,6 +2031,35 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const bottomTokens = tokensFor("bottom");
   const agentsAt = bottomTokens.findIndex((token) => token.id === "agents");
   const summaryAt = agentsAt < 0 ? bottomTokens.length : agentsAt;
+  const stateDurationStart = statusDurationStart(status, thread);
+  const stateAge = (
+    <RelativeTimeLabel
+      timestamp={
+        variantAction === "unsettle"
+          ? resolveSettledThreadTimestamp(thread)
+          : resolveThreadActivityTimestamp(thread)
+      }
+    />
+  );
+  const idleTimeClassName = "hidden text-secondary-label group-any-hover/sidebar-row:inline";
+  const outlineTime =
+    variant === "outline" &&
+    !pendingSync &&
+    !(variantAction === "unsnooze" && props.snoozedUntil !== null) ? (
+      <span
+        data-state-time={resolveSidebarStateTab(thread, lastVisitedAt, props.wokeAt, props.section)}
+        className={cn(
+          "ml-auto shrink-0 tabular-nums",
+          topStatus ? topStatus.className : idleTimeClassName,
+        )}
+      >
+        {stateDurationStart !== null ? (
+          <WorkingDuration environmentId={thread.environmentId} startedAt={stateDurationStart} />
+        ) : (
+          stateAge
+        )}
+      </span>
+    ) : null;
   const metaLine =
     bottomFolds && groupSummaryNode === null ? null : (
       <div
@@ -2040,6 +2075,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       >
         {renderLine("bottom", bottomTokens.slice(0, summaryAt))}
         {groupSummaryNode}
+        {outlineTime}
         {renderLine("bottom", bottomTokens.slice(summaryAt))}
       </div>
     );
@@ -2099,8 +2135,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ? "[contain-intrinsic-size:auto_--spacing(6)]"
             : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
-    // Outline rows show no time, so the hover controls take their own room instead of covering
-    // the traits at the end of the line.
+    // Outline rows show the time under the title, so the hover controls take their own room
+    // instead of covering the traits at the end of the line.
     const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
     // The label only steps aside for a control that takes its place.
     const hoverControlRenders =
@@ -2124,6 +2160,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <TopStatusIcon icon={topStatus.icon} />
             </span>
           ) : null}
+          {topStatus ? null : (
+            <span className={cn("text-xs tabular-nums", idleTimeClassName)}>{stateAge}</span>
+          )}
           {sortable?.isDragging || props.sweepAction !== null ? (
             dragDestination
           ) : (

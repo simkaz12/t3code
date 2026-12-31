@@ -2335,6 +2335,26 @@ html[data-theme-id="city-783"] [data-state-tab="snoozed"]:not([data-state-tab="n
   clip-path: none;
 }
 
+html[data-theme-id="city-783"] [data-state-time="working"] {
+  color: #4aa3ff;
+}
+
+html[data-theme-id="city-783"] [data-state-time="waiting"] {
+  color: #8a8f98;
+}
+
+html[data-theme-id="city-783"] [data-state-time="needs"] {
+  color: #e0a43a;
+}
+
+html[data-theme-id="city-783"] [data-state-time="done"] {
+  color: #23c98b;
+}
+
+html[data-theme-id="city-783"] [data-state-time="failed"] {
+  color: #ff6a3d;
+}
+
 html[data-theme-id="city-783"] [data-sidebar-row]:has(> [data-state-tab="working"]) {
   opacity: 1;
 }
