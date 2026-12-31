@@ -1127,15 +1127,16 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
 
 export function threadGroupMainRowProps(input: {
   readonly heading: ThreadListGroupHeading | undefined;
+  readonly loneHeading: ThreadListGroupHeading | undefined;
   readonly permissions: Omit<Parameters<typeof threadGroupHeadingPermissions>[0], "heading">;
   readonly onToggle: (heading: ThreadListGroupHeading) => void;
 }) {
-  const { heading } = input;
+  const heading = input.heading ?? input.loneHeading;
   if (!heading) return {};
   const allowed = threadGroupHeadingPermissions({ ...input.permissions, heading });
 
   return {
-    groupHeading: heading,
+    ...(input.heading ? { groupHeading: heading } : { loneGroupHeading: heading }),
     canEditGroup: allowed.canEdit,
     onToggleGroup: input.onToggle,
   };
@@ -1316,7 +1317,7 @@ function rowPropsEqual<
         Object.hasOwn(right, key) &&
         (key === "projectIconFallbacks"
           ? sameProjects(left.projectIconFallbacks, right.projectIconFallbacks)
-          : key === ("groupHeading" as keyof TProps)
+          : key === ("groupHeading" as keyof TProps) || key === ("loneGroupHeading" as keyof TProps)
             ? sameGroupHeading(
                 left[key] as ThreadListGroupHeading | undefined,
                 right[key] as ThreadListGroupHeading | undefined,
@@ -1627,6 +1628,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly canGroupThreads?: boolean;
   readonly canSetThreadRole?: boolean;
   readonly groupHeading?: ThreadListGroupHeading;
+  readonly loneGroupHeading?: ThreadListGroupHeading;
   readonly canEditGroup?: boolean;
   readonly onToggleGroup?: (heading: ThreadListGroupHeading) => void;
   /** The listed groups by name, for Add to group. */
@@ -1713,7 +1715,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const selected = props.selected === true;
   const grouped = props.outline !== undefined;
   const { groupHeading, onToggleGroup } = props;
-  const groupMenu = useThreadGroupEditMenu(groupHeading, props.canEditGroup === true);
+  const menuHeading = groupHeading ?? props.loneGroupHeading;
+  const groupMenu = useThreadGroupEditMenu(menuHeading, props.canEditGroup === true);
   const role = groupHeading ? "main" : (thread.role ?? null);
   const model = shortModelName(thread.modelSelection.model);
   const summary = groupHeading?.summary ?? null;
@@ -3106,7 +3109,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     <Menu
       accessibilityLabel={rowAccessibilityLabel}
       actions={[
-        ...(groupHeading
+        ...(menuHeading
           ? [
               {
                 id: GROUP_HEADING_MENU_ID,

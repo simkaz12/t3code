@@ -152,6 +152,7 @@ interface HomeScreenProps {
   readonly onOpenThread: OpenThread;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly groupThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly catalogState: WorkspaceState;
   readonly environments: ReadonlyArray<
@@ -509,7 +510,7 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
-  const now = useThreadListNow(props.threads);
+  const now = useThreadListNow(props.groupThreads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
@@ -539,6 +540,7 @@ export function HomeScreen(props: HomeScreenProps) {
     olderSettledFailed,
   } = useThreadList({
     threads: props.threads,
+    groupThreads: props.groupThreads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
@@ -840,6 +842,7 @@ export function HomeScreen(props: HomeScreenProps) {
         canSetThreadRole={rowPermissions.canSetThreadRole}
         {...threadGroupMainRowProps({
           heading: item.item.groupHeading,
+          loneHeading: item.item.loneGroupHeading,
           permissions: groupPermissionSources,
           onToggle: toggleThreadGroup,
         })}

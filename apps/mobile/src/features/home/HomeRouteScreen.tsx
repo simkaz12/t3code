@@ -21,6 +21,7 @@ import { useProjects } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import {
+  environmentThreadShells,
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
   useThreadListOnScreen,
@@ -84,6 +85,10 @@ export function HomeRouteScreen() {
       searching ? searchThreadShellsAtom : steadyNavigationThreadShellsAtom,
       visible,
     ),
+  );
+  const groupThreads = useAtomValueWhileVisible(
+    environmentThreadShells.quietAllThreadShellsAtom,
+    visible,
   );
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
@@ -285,6 +290,7 @@ export function HomeRouteScreen() {
         selectedProjectKey={selectedProjectKey}
         selection={effectiveSelection}
         threads={threads}
+        groupThreads={groupThreads}
         visible={visible}
       />
     </>

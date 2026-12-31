@@ -207,6 +207,30 @@ export function threadGroupMains<T extends ShelfCandidate>(
   return (groupId, shelf) => (mains ??= resolve()).get(`${shelf}:${groupId}`) ?? null;
 }
 
+export type ThreadGroupLoneMembers = (groupId: string, shelf: ThreadGroupShelf) => boolean;
+
+export function threadGroupLoneMembers<T extends ShelfCandidate>(
+  listThreads: () => readonly T[],
+  now: string,
+  queuedThreadKeys?: ReadonlySet<string> | undefined,
+): ThreadGroupLoneMembers {
+  let shared: ReadonlySet<string> | null = null;
+
+  const resolve = () => {
+    const seen = new Set<string>();
+    const resolved = new Set<string>();
+    for (const thread of countedThreads(listThreads())) {
+      if (!thread.group) continue;
+      const key = `${threadGroupShelf(thread, now, queuedThreadKeys)}:${thread.group.id}`;
+      if (seen.has(key)) resolved.add(key);
+      else seen.add(key);
+    }
+    return resolved;
+  };
+
+  return (groupId, shelf) => !(shared ??= resolve()).has(`${shelf}:${groupId}`);
+}
+
 export type ThreadGroupAction = "settle" | "unsettle" | "snooze" | "unsnooze" | "pin" | "unpin";
 
 export function threadActionTargets<T extends ActionCandidate>(

@@ -948,6 +948,40 @@ describe("a group with a main", () => {
     );
   });
 
+  it("draws a member alone on its shelf as a plain row, also in a new one-member group", () => {
+    const layout = buildThreadListItems({
+      threads: [main, { ...first, settledOverride: "settled" as const }],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+
+    expect(layout.groupHeadings).toEqual([]);
+    expect(layout.items.map((item) => [item.thread.id, item.groupHeading, item.outline])).toEqual([
+      ["main", undefined, undefined],
+      ["first", undefined, undefined],
+    ]);
+    expect(layout.items.map((item) => item.loneGroupHeading?.key)).toEqual([
+      "group:active:group-a",
+      "group:settled:group-a",
+    ]);
+    expect(build([main]).items[0]!.groupHeading).toBeUndefined();
+    expect(build([main]).items[0]!.loneGroupHeading).toMatchObject({ count: 1 });
+  });
+
+  it("keeps the group drawing when a tag filter hides the other member on the shelf", () => {
+    const layout = buildThreadListItems({
+      threads: [main],
+      groupThreads: [main, first],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+
+    expect(layout.items[0]!.groupHeading).toMatchObject({ count: 1 });
+    expect(layout.items[0]!.loneGroupHeading).toBeUndefined();
+  });
+
   it("keeps a settled main with a queued message heading its active group", () => {
     const settledMain = { ...main, settledOverride: "settled" as const };
     const threads = [first, settledMain, second];

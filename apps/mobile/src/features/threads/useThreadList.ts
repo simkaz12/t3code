@@ -163,6 +163,7 @@ function observeInbox(
  */
 export function useThreadList(input: {
   readonly threads: LayoutInput["threads"];
+  readonly groupThreads: LayoutInput["threads"];
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: LayoutInput["projectRefs"];
@@ -192,8 +193,13 @@ export function useThreadList(input: {
   const { threads, workingShelfEnabled, projectFolders = null } = input;
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
-    () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
-    [threads, input.now, input.searchQuery],
+    () =>
+      threadListLayoutTime({
+        threads: [...threads, ...input.groupThreads],
+        now: input.now,
+        searchQuery: input.searchQuery,
+      }),
+    [threads, input.groupThreads, input.now, input.searchQuery],
   );
   // A thread can stop working when the threads change, or when its exit grace expires.
   const inboxVersion = useSyncExternalStore(
@@ -289,6 +295,7 @@ export function useThreadList(input: {
       buildThreadListItems({
         pendingOrder: input.pendingOrder,
         threads: threads.filter((thread) => thread.archivedAt === null),
+        groupThreads: input.groupThreads,
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
@@ -327,6 +334,7 @@ export function useThreadList(input: {
     [
       input.pendingOrder,
       threads,
+      input.groupThreads,
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
